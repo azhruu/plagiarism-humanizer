@@ -1,0 +1,37 @@
+# Plagiarism Checker & Humanizer
+
+**Check your writing against a source and turn stiff, robotic text into natural human writing — entirely in your browser.**
+
+No account, no server, no uploads: your text never leaves your device.
+
+![JavaScript](https://img.shields.io/badge/JavaScript-vanilla-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
+![License](https://img.shields.io/badge/license-MIT-blue?style=for-the-badge)
+![Status](https://img.shields.io/badge/status-actively%20building-brightgreen?style=for-the-badge)
+
+## Features
+
+- 🔍 **Originality check** — paste a source text and see the percentage of your wording that overlaps with it, measured by matching 5-word phrases, with the exact matched phrases listed so you know what to rewrite
+- ✍️ **Humanizer** — rewrites stiff formal wording into natural text: simpler word choices, natural contractions ("do not" → "don't"), cleaner phrases ("in order to" → "to"), and very long sentences split at a natural joint so the rhythm varies
+- 📊 **Live writing stats** — word and sentence counts, average sentence length, sentence-rhythm spread, unique-word ratio, Flesch readability score, longest sentence and reading time, updated as you type
+- 📋 **Copy or reuse** — copy the humanized result, or drop it straight back into the editor to check and refine it again
+- 🔒 **Private by design** — zero dependencies, no tracking, nothing sent anywhere
+
+## How the check works
+
+Originality is measured against the source you paste in: the tool compares overlapping 5-word sequences between your text and the source and reports how much of your phrasing is shared. That makes it ideal for checking your draft against an article, essay or document you are working from. It is not a search against the whole web.
+
+## Run it
+
+Open `index.html` in any browser, or serve the folder:
+
+```bash
+python3 -m http.server 8000   # http://localhost:8000
+```
+
+## Roadmap
+
+See [ROADMAP.md](ROADMAP.md) for what is being built next.
+
+## License
+
+MIT

@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Plagiarism Checker &amp; Humanizer</title>
+<meta name="description" content="Check your text against a source for overlapping phrases and rewrite stiff, robotic writing into natural human text. Runs entirely in your browser.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Plagiarism Checker <span>&amp; Humanizer</span></h1>
+  <p>Paste your text, check it against a source, then humanize stiff writing into natural text. Everything runs in your browser — nothing is uploaded.</p>
+</header>
+
+<main>
+  <section class="panel">
+    <div class="panel-head">
+      <label for="inputText">Your text</label>
+      <span id="wordCount" class="muted">0 words</span>
+    </div>
+    <textarea id="inputText" rows="10" placeholder="Paste or write your text here…"></textarea>
+    <div id="stats" class="stats"></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <label for="sourceText">Source to compare against <span class="muted">(optional)</span></label>
+    </div>
+    <textarea id="sourceText" rows="6" placeholder="Paste the original source text here to check for overlapping phrases…"></textarea>
+    <div class="actions">
+      <button id="checkBtn" class="primary">Check originality</button>
+      <button id="humanizeBtn" class="primary alt">Humanize text</button>
+    </div>
+    <div id="similarity" class="similarity"></div>
+  </section>
+
+  <section class="panel" id="outputWrap" hidden>
+    <div class="panel-head">
+      <label for="outputText">Humanized result</label>
+    </div>
+    <textarea id="outputText" rows="10"></textarea>
+    <div class="actions">
+      <button id="copyBtn">Copy result</button>
+      <button id="useOutputBtn">Use as my text</button>
+    </div>
+  </section>
+
+  <p class="note">How it works: originality is measured by overlapping 5-word phrases between your text and the source you paste, so it catches copied wording against material you provide. The humanizer swaps stiff formal wording, adds natural contractions and varies sentence rhythm.</p>
+</main>
+
+<footer>Built by <a href="https://github.com/azhruu">azhruu</a> · vanilla HTML/CSS/JS, zero dependencies</footer>
+<script src="app.js"></script>
+</body>
+</html>
