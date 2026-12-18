@@ -10,7 +10,7 @@ No account, no server, no uploads: your text never leaves your device.
 
 ## Features
 
-- 🔍 **Originality check** — paste a source text and see the percentage of your wording that overlaps with it, measured by matching 5-word phrases, with the exact matched phrases listed so you know what to rewrite
+- 🔍 **Originality check** — paste a source text and see the percentage of your wording that overlaps with it, measured by matching 5-word phrases, with the exact matched phrases listed and highlighted inside your own text so you can see precisely what to rewrite
 - ✍️ **Humanizer** — rewrites stiff formal wording into natural text: simpler word choices, natural contractions ("do not" → "don't"), cleaner phrases ("in order to" → "to"), and very long sentences split at a natural joint so the rhythm varies
 - 📊 **Live writing stats** — word and sentence counts, average sentence length, sentence-rhythm spread, unique-word ratio, Flesch readability score, longest sentence and reading time, updated as you type
 - 📋 **Copy or reuse** — copy the humanized result, or drop it straight back into the editor to check and refine it again

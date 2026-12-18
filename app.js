@@ -52,6 +52,14 @@ function textStats(text) {
   };
 }
 
+/* Words with their character offsets in the original text, so a match
+   found on normalised words can be highlighted in place, keeping the
+   writer's own capitalisation and punctuation. */
+function wordTokens(text) {
+  return [...text.matchAll(/[A-Za-z0-9']+/g)]
+    .map(m => ({ word: m[0].toLowerCase(), start: m.index, end: m.index + m[0].length }));
+}
+
 function shingles(ws, n) {
   const set = new Set();
   for (let i = 0; i + n <= ws.length; i++) set.add(ws.slice(i, i + n).join(' '));
@@ -62,25 +70,48 @@ function shingles(ws, n) {
    5-word sequences that also appear in the source, plus the matched
    phrases themselves so the writer can see exactly what overlaps. */
 function similarity(text, source) {
-  const a = words(text), b = words(source);
+  const tokens = wordTokens(text);
+  const a = tokens.map(t => t.word), b = words(source);
   if (a.length < 5 || b.length < 5) {
-    return { percent: 0, matchedPhrases: [], note: 'Paste at least a few sentences in both boxes.' };
+    return { percent: 0, matchedPhrases: [], matchedRanges: [], note: 'Paste at least a few sentences in both boxes.' };
   }
   const sourceShingles = shingles(b, 5);
   const mine = shingles(a, 5);
   const hits = [...mine].filter(s => sourceShingles.has(s));
   const percent = mine.size ? Math.round(hits.length / mine.size * 100) : 0;
-  // Merge overlapping 5-word hits into readable phrases.
+  // Merge overlapping 5-word hits into readable phrases, recording
+  // each merged passage's character range in the original text so it
+  // can be highlighted where it actually sits, not just listed.
   const phrases = [];
+  const matchedRanges = [];
   const hitSet = new Set(hits);
   for (let i = 0; i + 5 <= a.length; i++) {
     if (!hitSet.has(a.slice(i, i + 5).join(' '))) continue;
     let end = i + 5;
     while (end < a.length && hitSet.has(a.slice(end - 4, end + 1).join(' '))) end++;
     phrases.push(a.slice(i, end).join(' '));
+    matchedRanges.push({ start: tokens[i].start, end: tokens[end - 1].end });
     i = end - 1;
   }
-  return { percent, matchedPhrases: phrases.slice(0, 20), note: '' };
+  return { percent, matchedPhrases: phrases.slice(0, 20), matchedRanges, note: '' };
+}
+
+/* Split `text` into plain/matched segments covering it exactly, for
+   rendering the matches highlighted inside the writer's own text.
+   Segments are raw text; the UI inserts them with textContent, so
+   markup in the pasted text can never become live HTML. */
+function highlightSegments(text, source) {
+  const { matchedRanges } = similarity(text, source);
+  if (!matchedRanges.length) return text ? [{ text, matched: false }] : [];
+  const segments = [];
+  let pos = 0;
+  for (const range of matchedRanges) {
+    if (range.start > pos) segments.push({ text: text.slice(pos, range.start), matched: false });
+    segments.push({ text: text.slice(range.start, range.end), matched: true });
+    pos = range.end;
+  }
+  if (pos < text.length) segments.push({ text: text.slice(pos), matched: false });
+  return segments;
 }
 
 const PHRASE_SWAPS = [
@@ -181,7 +212,7 @@ function humanize(text) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { words, splitSentences, textStats, similarity, humanize };
+  module.exports = { words, splitSentences, textStats, similarity, highlightSegments, humanize };
 }
 
 /* ---------- Browser UI ---------- */
@@ -216,6 +247,23 @@ if (typeof document !== 'undefined') {
       `<p><strong>${result.percent}% similarity</strong> with the source. ${result.note || verdict}</p>` +
       (result.matchedPhrases.length
         ? '<ul>' + result.matchedPhrases.map(p => `<li>“${p}…”</li>`).join('') + '</ul>' : '');
+    if (result.matchedRanges.length) {
+      const label = document.createElement('p');
+      label.className = 'highlight-label';
+      label.textContent = 'Your text with the matched passages highlighted:';
+      const preview = document.createElement('div');
+      preview.className = 'highlight-preview';
+      for (const segment of highlightSegments(input.value, source.value)) {
+        if (segment.matched) {
+          const mark = document.createElement('mark');
+          mark.textContent = segment.text;
+          preview.appendChild(mark);
+        } else {
+          preview.appendChild(document.createTextNode(segment.text));
+        }
+      }
+      $('similarity').append(label, preview);
+    }
   });
 
   $('humanizeBtn').addEventListener('click', () => {
@@ -234,6 +282,10 @@ if (typeof document !== 'undefined') {
     renderStats();
   });
 
-  input.addEventListener('input', renderStats);
+  // A highlight preview describes the exact text that was checked;
+  // editing either box makes it stale, so clear the old result.
+  const clearResult = () => { $('similarity').innerHTML = ''; };
+  input.addEventListener('input', () => { renderStats(); clearResult(); });
+  source.addEventListener('input', clearResult);
   renderStats();
 }

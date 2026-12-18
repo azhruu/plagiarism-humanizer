@@ -111,3 +111,21 @@ button.primary.alt { background: var(--accent2); border-color: var(--accent2); c
 .note { color: var(--muted); font-size: 0.92rem; }
 footer { text-align: center; color: var(--muted); padding: 24px 20px 40px; }
 footer a { color: var(--accent); }
+
+.highlight-label { font-weight: 600; margin: 16px 0 8px; }
+.highlight-preview {
+  background: #10142a;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.highlight-preview mark {
+  background: rgba(248, 113, 113, 0.35);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}

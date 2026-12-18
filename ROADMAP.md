@@ -9,7 +9,7 @@
 
 ## Building next
 
-- [ ] Highlight matched phrases inside your text, not just in a list
+- [x] Highlight matched phrases inside your text, not just in a list
 - [ ] Writing-pattern report: repeated sentence starters, transition-word density, passive-voice hints
 - [ ] Humanizer tone options: natural, formal and casual
 - [ ] Rewrite strength levels (light / medium / strong) with a before–after diff view
