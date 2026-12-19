@@ -114,6 +114,98 @@ function highlightSegments(text, source) {
   return segments;
 }
 
+const TRANSITIONS = [
+  'however', 'moreover', 'furthermore', 'therefore', 'consequently',
+  'additionally', 'in addition', 'for example', 'for instance',
+  'in conclusion', 'on the other hand', 'as a result', 'in contrast',
+  'meanwhile', 'nevertheless', 'nonetheless', 'in fact', 'of course',
+  'in other words', 'as well as', 'in summary', 'firstly', 'secondly',
+  'finally', 'overall', 'specifically', 'similarly', 'likewise',
+  'instead', 'otherwise', 'besides', 'indeed', 'thus', 'hence',
+  'accordingly', 'subsequently',
+];
+
+const BE_VERBS = new Set(['am', 'is', 'are', 'was', 'were', 'be', 'been', 'being']);
+const IRREGULAR_PARTICIPLES = new Set(('written taken given shown known seen done made built chosen driven spoken broken brought taught caught thought found held kept left lost paid sent told understood worn grown drawn thrown forgotten begun sung drunk rung stolen woken hidden beaten bitten blown eaten fallen flown frozen shaken struck swept torn woven').split(' '));
+
+/* Writing-pattern report: the habits that make text read as robotic —
+   sentences all starting the same way, transition words piled up (or
+   missing), and passive constructions. Passive detection is a hint,
+   not a verdict: a be-verb followed by a past participle, allowing one
+   adverb in between ("was quickly taken"). */
+function writingPatterns(text) {
+  const sentences = splitSentences(text);
+  const ws = words(text);
+
+  const starterCounts = new Map();
+  for (const sentence of sentences) {
+    const first = words(sentence)[0];
+    if (first) starterCounts.set(first, (starterCounts.get(first) || 0) + 1);
+  }
+  const repeatedStarters = [...starterCounts.entries()]
+    .filter(([, count]) => count >= 2)
+    .map(([word, count]) => ({
+      word, count,
+      share: sentences.length ? Math.round(count / sentences.length * 100) : 0,
+    }))
+    .sort((a, b) => b.count - a.count || a.word.localeCompare(b.word))
+    .slice(0, 5);
+
+  const lower = ' ' + ws.join(' ') + ' ';
+  const transitionHits = TRANSITIONS
+    .map(phrase => ({ phrase, count: lower.split(' ' + phrase + ' ').length - 1 }))
+    .filter(hit => hit.count > 0)
+    .sort((a, b) => b.count - a.count || a.phrase.localeCompare(b.phrase));
+  const transitionTotal = transitionHits.reduce((n, hit) => n + hit.count, 0);
+  const transitions = {
+    total: transitionTotal,
+    per100Words: ws.length ? Math.round(transitionTotal / ws.length * 1000) / 10 : 0,
+    top: transitionHits.slice(0, 5),
+  };
+
+  const passiveExamples = [];
+  let passiveCount = 0;
+  for (const sentence of sentences) {
+    const sw = words(sentence);
+    let phrase = '';
+    for (let i = 0; i < sw.length && !phrase; i++) {
+      if (!BE_VERBS.has(sw[i])) continue;
+      let j = i + 1;
+      if (j < sw.length && (sw[j].endsWith('ly') || sw[j] === 'not')) j++;
+      const participle = sw[j] || '';
+      if (IRREGULAR_PARTICIPLES.has(participle) ||
+          (participle.length > 3 && (participle.endsWith('ed') || participle.endsWith('en')))) {
+        phrase = sw.slice(i, j + 1).join(' ');
+      }
+    }
+    if (phrase) {
+      passiveCount++;
+      if (passiveExamples.length < 3) passiveExamples.push({ sentence, phrase });
+    }
+  }
+  const passive = {
+    count: passiveCount,
+    share: sentences.length ? Math.round(passiveCount / sentences.length * 100) : 0,
+    examples: passiveExamples,
+  };
+
+  const hints = [];
+  const topStarter = repeatedStarters[0];
+  if (topStarter && topStarter.count >= 3 && topStarter.share >= 25) {
+    hints.push(`${topStarter.share}% of sentences start with “${topStarter.word}” — vary some openers.`);
+  }
+  if (sentences.length >= 5 && transitions.total === 0) {
+    hints.push('No transition words at all — a few (however, for example, as a result) would help the flow.');
+  } else if (transitions.per100Words > 3) {
+    hints.push(`Transition words are dense (${transitions.per100Words} per 100 words) — some can probably go.`);
+  }
+  if (passive.count >= 2 && passive.share >= 30) {
+    hints.push(`${passive.share}% of sentences look passive — try naming who does the action.`);
+  }
+
+  return { sentences: sentences.length, repeatedStarters, transitions, passive, hints };
+}
+
 const PHRASE_SWAPS = [
   [/\bin order to\b/gi, 'to'],
   [/\bdue to the fact that\b/gi, 'because'],
@@ -212,7 +304,7 @@ function humanize(text) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { words, splitSentences, textStats, similarity, highlightSegments, humanize };
+  module.exports = { words, splitSentences, textStats, similarity, highlightSegments, writingPatterns, humanize };
 }
 
 /* ---------- Browser UI ---------- */
@@ -234,6 +326,49 @@ if (typeof document !== 'undefined') {
     $('stats').innerHTML = cards.map(([label, value]) =>
       `<div class="card"><span class="value">${value}</span><span class="label">${label}</span></div>`).join('');
     $('wordCount').textContent = s.words + ' words';
+    renderPatterns();
+  }
+
+  /* Built with textContent throughout: starter words and example
+     sentences come from the writer's own text and must never become
+     live markup. */
+  function renderPatterns() {
+    const box = $('patterns');
+    box.textContent = '';
+    const report = writingPatterns(input.value);
+    if (!report.sentences) {
+      const empty = document.createElement('p');
+      empty.className = 'muted';
+      empty.textContent = 'Start writing above and this report will flag repeated sentence starters, transition-word density and passive-voice hints.';
+      box.appendChild(empty);
+      return;
+    }
+    const section = (title, lines) => {
+      const h = document.createElement('h3');
+      h.textContent = title;
+      box.appendChild(h);
+      const ul = document.createElement('ul');
+      ul.className = 'pattern-list';
+      for (const line of lines) {
+        const li = document.createElement('li');
+        li.textContent = line;
+        ul.appendChild(li);
+      }
+      box.appendChild(ul);
+    };
+    section('Repeated sentence starters', report.repeatedStarters.length
+      ? report.repeatedStarters.map(s => `“${s.word}” opens ${s.count} of ${report.sentences} sentences (${s.share}%)`)
+      : ['No starter repeats — openers are varied.']);
+    section('Transition words', [
+      `${report.transitions.total} found (${report.transitions.per100Words} per 100 words)` +
+        (report.transitions.top.length
+          ? ': ' + report.transitions.top.map(t => `${t.phrase} ×${t.count}`).join(', ')
+          : ''),
+    ]);
+    section('Passive-voice hints', report.passive.count
+      ? [`${report.passive.count} of ${report.sentences} sentences (${report.passive.share}%) look passive, e.g. “${report.passive.examples[0].phrase}” in: ${report.passive.examples[0].sentence}`]
+      : ['No passive constructions spotted.']);
+    if (report.hints.length) section('Worth fixing', report.hints);
   }
 
   $('checkBtn').addEventListener('click', () => {
