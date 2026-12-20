@@ -271,6 +271,94 @@ const SYNONYMS = {
   conduct: 'run', implement: 'put in place', participate: 'take part',
 };
 
+/* Tone options. Natural is the original humanizer: simpler wording and
+   contractions. Formal runs the other way — contractions expanded and
+   casual wording lifted to a professional register. Casual keeps the
+   natural rewrites and relaxes them further. */
+const TONES = ['natural', 'formal', 'casual'];
+
+const EXPANSIONS = [
+  [/\bcan't\b/gi, 'cannot'], [/\bwon't\b/gi, 'will not'],
+  [/\bdon't\b/gi, 'do not'], [/\bdoesn't\b/gi, 'does not'],
+  [/\bdidn't\b/gi, 'did not'], [/\bit's\b/gi, 'it is'],
+  [/\bthat's\b/gi, 'that is'], [/\bthere's\b/gi, 'there is'],
+  [/\byou're\b/gi, 'you are'], [/\bwe're\b/gi, 'we are'],
+  [/\bthey're\b/gi, 'they are'], [/\bI'm\b/g, 'I am'],
+  [/\byou'll\b/gi, 'you will'], [/\bwe'll\b/gi, 'we will'],
+  [/\bI'll\b/g, 'I will'], [/\bI've\b/g, 'I have'],
+  [/\bwe've\b/gi, 'we have'], [/\bthey've\b/gi, 'they have'],
+  [/\bwouldn't\b/gi, 'would not'], [/\bshouldn't\b/gi, 'should not'],
+  [/\bcouldn't\b/gi, 'could not'], [/\bisn't\b/gi, 'is not'],
+  [/\baren't\b/gi, 'are not'], [/\bwasn't\b/gi, 'was not'],
+  [/\bweren't\b/gi, 'were not'], [/\bhaven't\b/gi, 'have not'],
+  [/\bhasn't\b/gi, 'has not'], [/\blet's\b/gi, 'let us'],
+];
+
+/* Formal keeps only the phrase simplifications that stay professional;
+   the rest of PHRASE_SWAPS ("a lot of" -> "plenty of") would lower the
+   register it is trying to raise. */
+const FORMAL_PHRASE_SWAPS = [
+  [/\bin order to\b/gi, 'to'],
+  [/\bdue to the fact that\b/gi, 'because'],
+  [/\ba large number of\b/gi, 'many'],
+  [/\bin today's world\b/gi, 'today'],
+  [/\bin the modern world\b/gi, 'today'],
+  [/\bat this point in time\b/gi, 'now'],
+  [/\bin the event that\b/gi, 'if'],
+  [/\bhas the ability to\b/gi, 'can'],
+  [/\bis able to\b/gi, 'can'],
+  [/\bare able to\b/gi, 'can'],
+  [/\bthanks a lot\b/gi, 'thank you very much'],
+  [/\bget rid of\b/gi, 'eliminate'],
+  [/\bfind out\b/gi, 'determine'],
+  [/\blook into\b/gi, 'investigate'],
+  [/\bcome up with\b/gi, 'develop'],
+  [/\bmake sure\b/gi, 'ensure'],
+  [/\ba bit\b(?!\s+of\b)/gi, 'somewhat'],
+];
+
+/* Only words whose part of speech is unambiguous: "help", "need",
+   "start" and "end" are nouns as often as verbs, and swapping those
+   ("get help" -> "obtain assist") would break the sentence. */
+const FORMAL_SYNONYMS = {
+  buy: 'purchase', get: 'obtain', many: 'numerous',
+  enough: 'sufficient', big: 'significant', fast: 'quickly',
+  often: 'frequently', usually: 'typically', now: 'currently',
+  lately: 'recently', really: 'very', kids: 'children', kid: 'child',
+  hi: 'hello', thanks: 'thank you',
+};
+
+/* Sentence openers carry register too: a formal text does not open
+   with "But" or "So", and a casual one does not open with "However,". */
+const FORMAL_STARTERS = [
+  [/(^|[.!?]\s+)But\s+/g, (m, p) => p + 'However, '],
+  [/(^|[.!?]\s+)So\s+/g, (m, p) => p + 'Therefore, '],
+  [/(^|[.!?]\s+)And\s+/g, (m, p) => p + 'Additionally, '],
+];
+
+const CASUAL_STARTERS = [
+  [/(^|[.!?]\s+)However,?\s+/g, (m, p) => p + 'But '],
+  [/(^|[.!?]\s+)Therefore,?\s+/g, (m, p) => p + 'So '],
+  [/(^|[.!?]\s+)(?:Additionally|Furthermore|Moreover),?\s+/g, (m, p) => p + 'Also '],
+  [/(^|[.!?]\s+)Consequently,?\s+/g, (m, p) => p + 'So '],
+];
+
+const CASUAL_PHRASE_SWAPS = [
+  [/\bin addition\b/gi, 'plus'],
+  [/\bas a result\b/gi, 'so'],
+  [/\bin conclusion\b/gi, 'in the end'],
+  [/\bon the other hand\b/gi, 'then again'],
+  [/\bfor example\b/gi, 'like'],
+  [/\bfor instance\b/gi, 'like'],
+  [/\bin fact\b/gi, 'actually'],
+  [/\bthank you\b/gi, 'thanks'],
+];
+
+const CASUAL_SYNONYMS = {
+  very: 'really', extremely: 'super', children: 'kids', child: 'kid',
+  hello: 'hi', however: 'but', therefore: 'so', nevertheless: 'still',
+};
+
 function preserveCase(original, replacement) {
   if (original[0] === original[0].toUpperCase() && original[0] !== original[0].toLowerCase()) {
     return replacement[0].toUpperCase() + replacement.slice(1);
@@ -278,16 +366,30 @@ function preserveCase(original, replacement) {
   return replacement;
 }
 
-function humanize(text) {
+function humanize(text, tone = 'natural') {
+  if (!TONES.includes(tone)) tone = 'natural';
   let out = text;
-  for (const [pattern, replacement] of PHRASE_SWAPS) {
-    out = out.replace(pattern, m => preserveCase(m, replacement));
+  const applySwaps = swaps => {
+    for (const [pattern, replacement] of swaps) {
+      out = typeof replacement === 'function'
+        ? out.replace(pattern, replacement)
+        : out.replace(pattern, m => preserveCase(m, replacement));
+    }
+  };
+  if (tone === 'formal') {
+    applySwaps(FORMAL_PHRASE_SWAPS);
+    applySwaps(FORMAL_STARTERS);
+    applySwaps(EXPANSIONS);
+  } else {
+    if (tone === 'casual') { applySwaps(CASUAL_STARTERS); applySwaps(CASUAL_PHRASE_SWAPS); }
+    applySwaps(PHRASE_SWAPS);
+    applySwaps(CONTRACTIONS);
   }
-  for (const [pattern, replacement] of CONTRACTIONS) {
-    out = out.replace(pattern, m => preserveCase(m, replacement));
-  }
+  const synonyms = tone === 'formal' ? FORMAL_SYNONYMS
+    : tone === 'casual' ? { ...SYNONYMS, ...CASUAL_SYNONYMS }
+    : SYNONYMS;
   out = out.replace(/[A-Za-z]+/g, word => {
-    const swap = SYNONYMS[word.toLowerCase()];
+    const swap = synonyms[word.toLowerCase()];
     return swap ? preserveCase(word, swap) : word;
   });
   // Break up very long sentences at a natural joint so the rhythm varies.
@@ -304,7 +406,7 @@ function humanize(text) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { words, splitSentences, textStats, similarity, highlightSegments, writingPatterns, humanize };
+  module.exports = { words, splitSentences, textStats, similarity, highlightSegments, writingPatterns, humanize, TONES };
 }
 
 /* ---------- Browser UI ---------- */
@@ -401,10 +503,25 @@ if (typeof document !== 'undefined') {
     }
   });
 
-  $('humanizeBtn').addEventListener('click', () => {
-    output.value = humanize(input.value);
+  const selectedTone = () =>
+    document.querySelector('input[name="tone"]:checked')?.value || 'natural';
+
+  function runHumanize() {
+    const tone = selectedTone();
+    output.value = humanize(input.value, tone);
+    $('outputLabel').textContent = `Humanized result (${tone})`;
     $('outputWrap').hidden = false;
-  });
+  }
+
+  $('humanizeBtn').addEventListener('click', runHumanize);
+
+  // Switching tone after a result is on screen re-runs it in the new
+  // tone, so the three registers can be compared without re-clicking.
+  for (const radio of document.querySelectorAll('input[name="tone"]')) {
+    radio.addEventListener('change', () => {
+      if (!$('outputWrap').hidden) runHumanize();
+    });
+  }
 
   $('copyBtn').addEventListener('click', async () => {
     await navigator.clipboard.writeText(output.value);

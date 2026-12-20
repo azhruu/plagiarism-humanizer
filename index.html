@@ -35,6 +35,12 @@
       <label for="sourceText">Source to compare against <span class="muted">(optional)</span></label>
     </div>
     <textarea id="sourceText" rows="6" placeholder="Paste the original source text here to check for overlapping phrases…"></textarea>
+    <div class="tone-picker" role="radiogroup" aria-label="Humanizer tone">
+      <span class="muted">Tone:</span>
+      <label><input type="radio" name="tone" value="natural" checked> Natural</label>
+      <label><input type="radio" name="tone" value="formal"> Formal</label>
+      <label><input type="radio" name="tone" value="casual"> Casual</label>
+    </div>
     <div class="actions">
       <button id="checkBtn" class="primary">Check originality</button>
       <button id="humanizeBtn" class="primary alt">Humanize text</button>
@@ -44,7 +50,7 @@
 
   <section class="panel" id="outputWrap" hidden>
     <div class="panel-head">
-      <label for="outputText">Humanized result</label>
+      <label for="outputText" id="outputLabel">Humanized result</label>
     </div>
     <textarea id="outputText" rows="10"></textarea>
     <div class="actions">
@@ -53,7 +59,7 @@
     </div>
   </section>
 
-  <p class="note">How it works: originality is measured by overlapping 5-word phrases between your text and the source you paste, so it catches copied wording against material you provide. The humanizer swaps stiff formal wording, adds natural contractions and varies sentence rhythm.</p>
+  <p class="note">How it works: originality is measured by overlapping 5-word phrases between your text and the source you paste, so it catches copied wording against material you provide. The humanizer swaps stiff formal wording, adds natural contractions and varies sentence rhythm — or pick a tone: formal expands contractions and lifts the register, casual relaxes the wording further.</p>
 </main>
 
 <footer>Built by <a href="https://github.com/azhruu">azhruu</a> · vanilla HTML/CSS/JS, zero dependencies</footer>
