@@ -41,6 +41,12 @@
       <label><input type="radio" name="tone" value="formal"> Formal</label>
       <label><input type="radio" name="tone" value="casual"> Casual</label>
     </div>
+    <div class="tone-picker" role="radiogroup" aria-label="Rewrite strength">
+      <span class="muted">Strength:</span>
+      <label><input type="radio" name="strength" value="light"> Light</label>
+      <label><input type="radio" name="strength" value="medium" checked> Medium</label>
+      <label><input type="radio" name="strength" value="strong"> Strong</label>
+    </div>
     <div class="actions">
       <button id="checkBtn" class="primary">Check originality</button>
       <button id="humanizeBtn" class="primary alt">Humanize text</button>
@@ -53,13 +59,14 @@
       <label for="outputText" id="outputLabel">Humanized result</label>
     </div>
     <textarea id="outputText" rows="10"></textarea>
+    <div id="diffView" class="diff-view"></div>
     <div class="actions">
       <button id="copyBtn">Copy result</button>
       <button id="useOutputBtn">Use as my text</button>
     </div>
   </section>
 
-  <p class="note">How it works: originality is measured by overlapping 5-word phrases between your text and the source you paste, so it catches copied wording against material you provide. The humanizer swaps stiff formal wording, adds natural contractions and varies sentence rhythm — or pick a tone: formal expands contractions and lifts the register, casual relaxes the wording further.</p>
+  <p class="note">How it works: originality is measured by overlapping 5-word phrases between your text and the source you paste, so it catches copied wording against material you provide. The humanizer swaps stiff formal wording, adds natural contractions and varies sentence rhythm — or pick a tone: formal expands contractions and lifts the register, casual relaxes the wording further. Strength controls how far the rewrite goes — light only smooths phrases and contractions, strong rewrites more wording and splits long sentences sooner — and a before–after diff under the result shows exactly what changed.</p>
 </main>
 
 <footer>Built by <a href="https://github.com/azhruu">azhruu</a> · vanilla HTML/CSS/JS, zero dependencies</footer>

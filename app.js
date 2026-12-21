@@ -366,8 +366,37 @@ function preserveCase(original, replacement) {
   return replacement;
 }
 
-function humanize(text, tone = 'natural') {
+/* Rewrite strength. Light only smooths phrases and contractions,
+   leaving the writer's own word choices alone. Medium is the balanced
+   rewrite (the original behaviour). Strong goes further: extra phrase
+   and word swaps on top of medium, and long sentences split sooner. */
+const STRENGTHS = ['light', 'medium', 'strong'];
+
+const STRONG_PHRASE_SWAPS = [
+  [/\ba wide range of\b/gi, 'all kinds of'],
+  [/\ba variety of\b/gi, 'all sorts of'],
+  [/\bplays an important role\b/gi, 'matters a lot'],
+  [/\bplay an important role\b/gi, 'matter a lot'],
+  [/\bit is clear that\b/gi, 'clearly'],
+  [/\bthe fact that\b/gi, 'that'],
+  [/\bin spite of the fact that\b/gi, 'even though'],
+  [/\bwith regard to\b/gi, 'about'],
+  [/\bin the near future\b/gi, 'soon'],
+  [/\bon a daily basis\b/gi, 'daily'],
+  [/\bon a regular basis\b/gi, 'regularly'],
+  [/\bfor the most part\b/gi, 'mostly'],
+  [/\bas soon as possible\b/gi, 'as soon as you can'],
+];
+
+const STRONG_SYNONYMS = {
+  people: 'folks', thing: 'bit', things: 'stuff', good: 'great',
+  bad: 'poor', happy: 'glad', difficult: 'hard', simple: 'easy',
+  different: 'varied', certain: 'sure', later: 'afterwards',
+};
+
+function humanize(text, tone = 'natural', strength = 'medium') {
   if (!TONES.includes(tone)) tone = 'natural';
+  if (!STRENGTHS.includes(strength)) strength = 'medium';
   let out = text;
   const applySwaps = swaps => {
     for (const [pattern, replacement] of swaps) {
@@ -385,16 +414,24 @@ function humanize(text, tone = 'natural') {
     applySwaps(PHRASE_SWAPS);
     applySwaps(CONTRACTIONS);
   }
+  if (strength === 'strong' && tone !== 'formal') applySwaps(STRONG_PHRASE_SWAPS);
   const synonyms = tone === 'formal' ? FORMAL_SYNONYMS
     : tone === 'casual' ? { ...SYNONYMS, ...CASUAL_SYNONYMS }
     : SYNONYMS;
-  out = out.replace(/[A-Za-z]+/g, word => {
-    const swap = synonyms[word.toLowerCase()];
-    return swap ? preserveCase(word, swap) : word;
-  });
+  if (strength !== 'light') {
+    const table = strength === 'strong' && tone !== 'formal'
+      ? { ...synonyms, ...STRONG_SYNONYMS } : synonyms;
+    out = out.replace(/[A-Za-z]+/g, word => {
+      const swap = table[word.toLowerCase()];
+      return swap ? preserveCase(word, swap) : word;
+    });
+  }
   // Break up very long sentences at a natural joint so the rhythm varies.
+  // Light leaves sentence structure untouched; strong splits sooner.
+  if (strength === 'light') return out;
+  const splitAbove = strength === 'strong' ? 20 : 28;
   out = splitSentences(out).map(sentence => {
-    if (words(sentence).length <= 28) return sentence;
+    if (words(sentence).length <= splitAbove) return sentence;
     const cut = sentence.search(/;\s|,\s+(and|but|which|while)\s/i);
     if (cut < 40) return sentence;
     const head = sentence.slice(0, cut).trim();
@@ -405,8 +442,48 @@ function humanize(text, tone = 'natural') {
   return out;
 }
 
+/* Word-level before/after diff for the rewrite: longest-common-
+   subsequence over word, space and punctuation tokens, merged into
+   same / removed / added runs. Concatenating the same+removed runs
+   rebuilds `before` exactly, and same+added rebuilds `after`, so the
+   UI can render it with textContent and never lose or invent text.
+   Very long inputs fall back to a whole-text replace rather than
+   building a huge LCS table. */
+function diffWords(before, after) {
+  const tokenize = text => text.match(/[A-Za-z0-9']+|\s+|[^A-Za-z0-9'\s]/g) || [];
+  const a = tokenize(before), b = tokenize(after);
+  if (!a.length && !b.length) return [];
+  if (!a.length) return [{ text: after, type: 'added' }];
+  if (!b.length) return [{ text: before, type: 'removed' }];
+  if (a.length * b.length > 1000000) {
+    return [{ text: before, type: 'removed' }, { text: after, type: 'added' }];
+  }
+  const dp = Array.from({ length: a.length + 1 }, () => new Uint32Array(b.length + 1));
+  for (let i = a.length - 1; i >= 0; i--) {
+    for (let j = b.length - 1; j >= 0; j--) {
+      dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1
+        : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const runs = [];
+  const push = (text, type) => {
+    const last = runs[runs.length - 1];
+    if (last && last.type === type) last.text += text;
+    else runs.push({ text, type });
+  };
+  let i = 0, j = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { push(a[i], 'same'); i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) { push(a[i], 'removed'); i++; }
+    else { push(b[j], 'added'); j++; }
+  }
+  while (i < a.length) push(a[i++], 'removed');
+  while (j < b.length) push(b[j++], 'added');
+  return runs;
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { words, splitSentences, textStats, similarity, highlightSegments, writingPatterns, humanize, TONES };
+  module.exports = { words, splitSentences, textStats, similarity, highlightSegments, writingPatterns, humanize, diffWords, TONES, STRENGTHS };
 }
 
 /* ---------- Browser UI ---------- */
@@ -505,19 +582,50 @@ if (typeof document !== 'undefined') {
 
   const selectedTone = () =>
     document.querySelector('input[name="tone"]:checked')?.value || 'natural';
+  const selectedStrength = () =>
+    document.querySelector('input[name="strength"]:checked')?.value || 'medium';
+
+  /* Before/after diff, built with textContent so the writer's text
+     can never become live markup. */
+  function renderDiff(before, after) {
+    const box = $('diffView');
+    box.textContent = '';
+    const runs = diffWords(before, after);
+    const changed = runs.filter(r => r.type !== 'same');
+    const summary = document.createElement('p');
+    summary.className = 'muted';
+    summary.textContent = changed.length
+      ? 'What changed — removed wording is struck through, new wording is highlighted:'
+      : 'No changes at this strength — try medium or strong.';
+    box.appendChild(summary);
+    if (!changed.length) return;
+    const view = document.createElement('div');
+    view.className = 'diff-preview';
+    for (const run of runs) {
+      if (run.type === 'same') {
+        view.appendChild(document.createTextNode(run.text));
+      } else {
+        const el = document.createElement(run.type === 'removed' ? 'del' : 'ins');
+        el.textContent = run.text;
+        view.appendChild(el);
+      }
+    }
+    box.appendChild(view);
+  }
 
   function runHumanize() {
-    const tone = selectedTone();
-    output.value = humanize(input.value, tone);
-    $('outputLabel').textContent = `Humanized result (${tone})`;
+    const tone = selectedTone(), strength = selectedStrength();
+    output.value = humanize(input.value, tone, strength);
+    $('outputLabel').textContent = `Humanized result (${tone}, ${strength})`;
     $('outputWrap').hidden = false;
+    renderDiff(input.value, output.value);
   }
 
   $('humanizeBtn').addEventListener('click', runHumanize);
 
-  // Switching tone after a result is on screen re-runs it in the new
-  // tone, so the three registers can be compared without re-clicking.
-  for (const radio of document.querySelectorAll('input[name="tone"]')) {
+  // Switching tone or strength after a result is on screen re-runs it,
+  // so the registers and strengths can be compared without re-clicking.
+  for (const radio of document.querySelectorAll('input[name="tone"], input[name="strength"]')) {
     radio.addEventListener('change', () => {
       if (!$('outputWrap').hidden) runHumanize();
     });

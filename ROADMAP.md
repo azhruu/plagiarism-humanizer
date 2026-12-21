@@ -12,7 +12,7 @@
 - [x] Highlight matched phrases inside your text, not just in a list
 - [x] Writing-pattern report: repeated sentence starters, transition-word density, passive-voice hints
 - [x] Humanizer tone options: natural, formal and casual
-- [ ] Rewrite strength levels (light / medium / strong) with a before–after diff view
+- [x] Rewrite strength levels (light / medium / strong) with a before–after diff view
 - [ ] Larger synonym dictionary and more phrase-level rewrites
 - [ ] Sentence restructuring: merge short choppy sentences and vary sentence openers
 - [ ] Compare against multiple sources with a score per source
