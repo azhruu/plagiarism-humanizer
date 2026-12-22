@@ -13,7 +13,7 @@
 - [x] Writing-pattern report: repeated sentence starters, transition-word density, passive-voice hints
 - [x] Humanizer tone options: natural, formal and casual
 - [x] Rewrite strength levels (light / medium / strong) with a before–after diff view
-- [ ] Larger synonym dictionary and more phrase-level rewrites
+- [x] Larger synonym dictionary and more phrase-level rewrites
 - [ ] Sentence restructuring: merge short choppy sentences and vary sentence openers
 - [ ] Compare against multiple sources with a score per source
 - [ ] Exportable originality report (download as text/Markdown) and copyable summary
