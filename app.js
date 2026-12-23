@@ -726,6 +726,151 @@ const STRONG_SYNONYMS = {
   beautiful: 'gorgeous', smart: 'bright', rich: 'well-off',
 };
 
+/* Sentence restructuring: the rhythm half of humanizing. Short, choppy
+   sentences are merged with a connector that matches how the second
+   sentence relates to the first, and sentences that keep opening with
+   the same word get a varied opener. Both moves are conservative —
+   questions, exclamations, quoted speech and sentences starting with
+   a word that might be a proper name are left exactly as written, so
+   restructuring can never mangle meaning or capitalisation. */
+
+/* First words that are safe to lowercase when a sentence becomes the
+   second half of a merged one ("... , and the door opened"). Anything
+   else might be a proper name, so those sentences are not merged. */
+const SAFE_LOWER_STARTERS = new Set(('the a an this that these those it they he she we you there here my his her its their our your one two three many most some all each every no any both such what which who when where why how as in on at for with by from to of after before during over under between through about into against without within upon per via if because although though while since unless until so but and or yet nor also however therefore thus hence consequently meanwhile instead otherwise nevertheless still then now today yesterday tomorrow often usually sometimes always never rarely recently finally first second next later soon').split(' '));
+
+/* Openers that signal a new step in the argument; merging across one
+   would blur the structure, so these always start a fresh sentence. */
+const NO_MERGE_STARTERS = /^(for example|for instance|in conclusion|in short|in summary|firstly|secondly|thirdly|finally|lastly|in other words|on the other hand|in contrast|as a result)\b/i;
+
+function firstWord(sentence) {
+  return (words(sentence)[0] || '');
+}
+
+function lowerFirst(sentence) {
+  // "I" stays capital even mid-sentence.
+  if (/^I\b/.test(sentence)) return sentence;
+  return sentence.replace(/^[A-Za-z]+/, w => w.toLowerCase());
+}
+
+/* Decide how `next` joins onto the sentence before it. Returns
+   { joiner, rest } or null when merging would be unsafe. A leading
+   transition word is folded into the connector ("However, ..." joins
+   with ", but ..."); formal tone keeps the transition after a
+   semicolon instead of dropping to "but"/"so". */
+function mergeJoiner(prev, next, tone) {
+  const body = next.replace(/\.\s*$/, '');
+  const transition = body.match(/^(however|therefore|thus|hence|consequently|also|additionally|furthermore|moreover|meanwhile|instead|otherwise|but|so|and)\b,?\s+/i);
+  if (transition) {
+    const word = transition[1].toLowerCase();
+    const rest = body.slice(transition[0].length);
+    if (!rest || (!SAFE_LOWER_STARTERS.has(firstWord(rest)) && !/^[a-z]/.test(rest) && !/^I\b/.test(rest))) return null;
+    const formal = tone === 'formal';
+    if (word === 'however' || word === 'but') {
+      return formal ? { joiner: '; however, ', rest } : { joiner: ', but ', rest: lowerFirst(rest) };
+    }
+    if (['therefore', 'thus', 'hence', 'consequently', 'so'].includes(word)) {
+      return formal ? { joiner: '; therefore, ', rest } : { joiner: ', so ', rest: lowerFirst(rest) };
+    }
+    if (['also', 'additionally', 'furthermore', 'moreover', 'and'].includes(word)) {
+      return { joiner: ', and ', rest: lowerFirst(rest) };
+    }
+    // meanwhile / instead / otherwise keep their word after a semicolon.
+    return { joiner: `; ${word}, `, rest };
+  }
+  if (!SAFE_LOWER_STARTERS.has(firstWord(body)) && !/^I\b/.test(body)) return null;
+  // A repeated pronoun subject can drop out entirely: "She opened the
+  // door. She walked in." -> "She opened the door and walked in."
+  const prevSubject = prev.match(/^(I|you|he|she|it|we|they)\b/i);
+  const nextSubject = body.match(/^(I|you|he|she|it|we|they)\s+(?=[a-z])/i);
+  if (prevSubject && nextSubject &&
+      prevSubject[1].toLowerCase() === nextSubject[1].toLowerCase()) {
+    return { joiner: ' and ', rest: body.slice(nextSubject[0].length) };
+  }
+  return { joiner: ', and ', rest: lowerFirst(body) };
+}
+
+function mergeShortSentences(sentences, tone, strength) {
+  const shortMax = strength === 'strong' ? 8 : 6;
+  const mergedMax = strength === 'strong' ? 26 : 20;
+  const out = [];
+  let mergedCount = 0; // original sentences folded into out's last entry
+  for (const sentence of sentences) {
+    const prev = out[out.length - 1];
+    const canMerge = prev && mergedCount < 2 &&
+      /\.$/.test(prev) && !/\.\.\.$/.test(prev) &&
+      /\.$/.test(sentence) && !/\.\.\.$/.test(sentence) &&
+      !/["“”]/.test(prev + sentence) &&
+      !/[:;]/.test(sentence) &&
+      !NO_MERGE_STARTERS.test(sentence) &&
+      (words(prev).length <= shortMax || words(sentence).length <= shortMax) &&
+      words(prev).length + words(sentence).length <= mergedMax;
+    const joined = canMerge ? mergeJoiner(prev, sentence, tone) : null;
+    if (joined) {
+      out[out.length - 1] = prev.replace(/\.\s*$/, '') + joined.joiner + joined.rest + '.';
+      mergedCount++;
+    } else {
+      out.push(sentence);
+      mergedCount = 1;
+    }
+  }
+  return out;
+}
+
+/* Trailing time/place phrases that read just as well up front, which
+   is the cheapest honest way to change how a sentence opens. */
+const FRONTABLE_ENDINGS = [
+  'every day', 'each day', 'every morning', 'every evening', 'every night',
+  'in the morning', 'in the evening', 'at night', 'last year', 'next year',
+  'last week', 'next week', 'yesterday', 'today', 'tomorrow', 'recently',
+  'often', 'usually', 'sometimes', 'now', 'then',
+];
+
+const VARYING_OPENERS = {
+  natural: ['In fact, ', 'After all, ', 'For that matter, '],
+  formal: ['Indeed, ', 'In fact, ', 'Notably, '],
+  casual: ['Honestly, ', 'After all, ', 'In fact, '],
+};
+
+function varySentenceOpeners(sentences, tone) {
+  const openers = VARYING_OPENERS[tone] || VARYING_OPENERS.natural;
+  let openerIndex = 0;
+  let prevStarter = '';
+  return sentences.map(sentence => {
+    const starter = firstWord(sentence);
+    const repeated = starter && starter === prevStarter;
+    prevStarter = starter;
+    if (!repeated || words(sentence).length < 4) return sentence;
+    if (TRANSITIONS.some(t => sentence.toLowerCase().startsWith(t))) return sentence;
+    // Prefer moving a trailing time phrase to the front.
+    const body = sentence.replace(/([.!?])\s*$/, '');
+    const punct = sentence.match(/([.!?])\s*$/)?.[1] || '.';
+    for (const ending of FRONTABLE_ENDINGS) {
+      const match = body.match(new RegExp(`^(.*[^,\\s]),?\\s+(${ending})$`, 'i'));
+      if (match && words(match[1]).length >= 3) {
+        const front = ending[0].toUpperCase() + ending.slice(1);
+        const rest = SAFE_LOWER_STARTERS.has(firstWord(match[1]))
+          ? lowerFirst(match[1]) : match[1];
+        return `${front}, ${rest}${punct}`;
+      }
+    }
+    const opener = openers[openerIndex++ % openers.length];
+    const rest = SAFE_LOWER_STARTERS.has(starter) ? lowerFirst(sentence) : sentence;
+    return opener + rest;
+  });
+}
+
+/* Restructure one block of text paragraph by paragraph, so blank-line
+   paragraph breaks survive. Light strength never reaches here: it
+   promises to leave sentence structure untouched. */
+function restructureSentences(text, tone = 'natural', strength = 'medium') {
+  return text.split(/\n\s*\n/).map(paragraph => {
+    const sentences = splitSentences(paragraph);
+    if (sentences.length < 2) return paragraph.trim();
+    return varySentenceOpeners(mergeShortSentences(sentences, tone, strength), tone).join(' ');
+  }).join('\n\n');
+}
+
 function humanize(text, tone = 'natural', strength = 'medium') {
   if (!TONES.includes(tone)) tone = 'natural';
   if (!STRENGTHS.includes(strength)) strength = 'medium';
@@ -762,16 +907,20 @@ function humanize(text, tone = 'natural', strength = 'medium') {
   // Light leaves sentence structure untouched; strong splits sooner.
   if (strength === 'light') return out;
   const splitAbove = strength === 'strong' ? 20 : 28;
-  out = splitSentences(out).map(sentence => {
-    if (words(sentence).length <= splitAbove) return sentence;
-    const cut = sentence.search(/;\s|,\s+(and|but|which|while)\s/i);
-    if (cut < 40) return sentence;
-    const head = sentence.slice(0, cut).trim();
-    let tail = sentence.slice(cut).replace(/^[,;]\s*(and\s+|but\s+)?/i, '').trim();
-    tail = tail[0].toUpperCase() + tail.slice(1);
-    return head + '. ' + tail;
-  }).join(' ');
-  return out;
+  out = out.split(/\n\s*\n/).map(paragraph =>
+    splitSentences(paragraph).map(sentence => {
+      if (words(sentence).length <= splitAbove) return sentence;
+      const cut = sentence.search(/;\s|,\s+(and|but|which|while)\s/i);
+      if (cut < 40) return sentence;
+      const head = sentence.slice(0, cut).trim();
+      let tail = sentence.slice(cut).replace(/^[,;]\s*(and\s+|but\s+)?/i, '').trim();
+      tail = tail[0].toUpperCase() + tail.slice(1);
+      return head + '. ' + tail;
+    }).join(' ')
+  ).join('\n\n');
+  // Then the opposite move for rhythm: fold short choppy sentences
+  // together and vary openers that repeat back to back.
+  return restructureSentences(out, tone, strength);
 }
 
 /* Word-level before/after diff for the rewrite: longest-common-
@@ -815,7 +964,7 @@ function diffWords(before, after) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { words, splitSentences, textStats, similarity, highlightSegments, writingPatterns, humanize, diffWords, TONES, STRENGTHS };
+  module.exports = { words, splitSentences, textStats, similarity, highlightSegments, writingPatterns, humanize, restructureSentences, diffWords, TONES, STRENGTHS };
 }
 
 /* ---------- Browser UI ---------- */
