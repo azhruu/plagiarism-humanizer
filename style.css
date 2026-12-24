@@ -76,6 +76,37 @@ textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
 .card .value { display: block; font-size: 1.15rem; font-weight: 700; }
 .card .label { color: var(--muted); font-size: 0.8rem; }
 
+.source-entry { margin-bottom: 14px; }
+.source-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.source-name {
+  flex: 1;
+  min-width: 0;
+  background: #10142a;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: inherit;
+  font-weight: 600;
+}
+.source-name:focus { outline: 2px solid var(--accent); border-color: transparent; }
+.remove-source { padding: 8px 12px; font-size: 0.9rem; }
+.source-score {
+  background: #10142a;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  margin-top: 10px;
+}
+.source-score h3 { margin: 0 0 8px; font-size: 0.95rem; }
+.source-score .meter { height: 8px; }
+.source-score ul { margin: 8px 0 0; }
+
 .tone-picker { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
 .tone-picker label {
   border: 1px solid var(--border);

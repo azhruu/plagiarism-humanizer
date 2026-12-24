@@ -15,7 +15,7 @@
 - [x] Rewrite strength levels (light / medium / strong) with a before–after diff view
 - [x] Larger synonym dictionary and more phrase-level rewrites
 - [x] Sentence restructuring: merge short choppy sentences and vary sentence openers
-- [ ] Compare against multiple sources with a score per source
+- [x] Compare against multiple sources with a score per source
 - [ ] Exportable originality report (download as text/Markdown) and copyable summary
 - [ ] History saved in localStorage, plus sample texts to try instantly
 - [ ] Light theme, final UI polish and accessibility pass

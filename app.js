@@ -96,12 +96,72 @@ function similarity(text, source) {
   return { percent, matchedPhrases: phrases.slice(0, 20), matchedRanges, note: '' };
 }
 
+/* Compare `text` against several pasted sources at once. Each source
+   gets its own score (the same 5-word overlap measure as similarity),
+   and the overall score is the share of the text's 5-word sequences
+   matched by ANY source — a union, not a sum, so a phrase copied
+   into two sources is never counted twice and the total stays
+   within 0–100. Sources may be plain strings or { name, text };
+   blank sources are skipped, and unnamed ones are numbered in the
+   order given. matchedRanges is the merged union across sources,
+   for highlighting every matched passage once. */
+function compareSources(text, sources) {
+  const list = (sources || [])
+    .map((s, i) => typeof s === 'string'
+      ? { name: `Source ${i + 1}`, text: s }
+      : { name: (s.name || '').trim() || `Source ${i + 1}`, text: s.text || '' })
+    .filter(s => s.text.trim());
+  const a = words(text);
+  if (a.length < 5 || !list.length) {
+    return {
+      percent: 0, sources: [], matchedRanges: [],
+      note: list.length
+        ? 'Paste at least a few sentences in your text.'
+        : 'Paste at least one source to compare against.',
+    };
+  }
+  const mine = shingles(a, 5);
+  const matchedAnywhere = new Set();
+  const perSource = list.map(s => {
+    const result = similarity(text, s.text);
+    const sourceShingles = shingles(words(s.text), 5);
+    for (const shingle of mine) {
+      if (sourceShingles.has(shingle)) matchedAnywhere.add(shingle);
+    }
+    return {
+      name: s.name,
+      percent: result.percent,
+      matchedPhrases: result.matchedPhrases,
+      matchedRanges: result.matchedRanges,
+      note: result.note,
+      sourceWords: words(s.text).length,
+    };
+  });
+  const percent = mine.size ? Math.round(matchedAnywhere.size / mine.size * 100) : 0;
+  // Merge the per-source ranges into one union so a passage matched
+  // by two sources is highlighted once, not nested twice.
+  const ranges = perSource.flatMap(s => s.matchedRanges)
+    .sort((x, y) => x.start - y.start);
+  const matchedRanges = [];
+  for (const range of ranges) {
+    const last = matchedRanges[matchedRanges.length - 1];
+    if (last && range.start <= last.end) last.end = Math.max(last.end, range.end);
+    else matchedRanges.push({ ...range });
+  }
+  return { percent, sources: perSource, matchedRanges, note: '' };
+}
+
 /* Split `text` into plain/matched segments covering it exactly, for
    rendering the matches highlighted inside the writer's own text.
-   Segments are raw text; the UI inserts them with textContent, so
-   markup in the pasted text can never become live HTML. */
+   `source` may be one pasted source or an array of them (strings or
+   { name, text }), in which case passages matched by any source are
+   highlighted. Segments are raw text; the UI inserts them with
+   textContent, so markup in the pasted text can never become live
+   HTML. */
 function highlightSegments(text, source) {
-  const { matchedRanges } = similarity(text, source);
+  const { matchedRanges } = Array.isArray(source)
+    ? compareSources(text, source)
+    : similarity(text, source);
   if (!matchedRanges.length) return text ? [{ text, matched: false }] : [];
   const segments = [];
   let pos = 0;
@@ -964,13 +1024,58 @@ function diffWords(before, after) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { words, splitSentences, textStats, similarity, highlightSegments, writingPatterns, humanize, restructureSentences, diffWords, TONES, STRENGTHS };
+  module.exports = { words, splitSentences, textStats, similarity, compareSources, highlightSegments, writingPatterns, humanize, restructureSentences, diffWords, TONES, STRENGTHS };
 }
 
 /* ---------- Browser UI ---------- */
 if (typeof document !== 'undefined') {
   const $ = id => document.getElementById(id);
-  const input = $('inputText'), source = $('sourceText'), output = $('outputText');
+  const input = $('inputText'), output = $('outputText');
+
+  /* Source list: one entry to start, more added on demand. Each has
+     an editable name (shown beside its score) and a remove button;
+     the last remaining entry cannot be removed. Editing any source
+     makes a shown result stale, so it clears like editing your text. */
+  const clearResult = () => { $('similarity').innerHTML = ''; };
+  let sourceCount = 0;
+  function addSource() {
+    sourceCount++;
+    const entry = document.createElement('div');
+    entry.className = 'source-entry';
+    const head = document.createElement('div');
+    head.className = 'source-head';
+    const name = document.createElement('input');
+    name.type = 'text';
+    name.className = 'source-name';
+    name.value = `Source ${sourceCount}`;
+    name.setAttribute('aria-label', 'Source name');
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'remove-source';
+    remove.textContent = 'Remove';
+    remove.addEventListener('click', () => {
+      if ($('sourceList').children.length <= 1) return;
+      entry.remove();
+      clearResult();
+    });
+    head.append(name, remove);
+    const text = document.createElement('textarea');
+    text.className = 'source-text';
+    text.rows = 6;
+    text.placeholder = 'Paste the original source text here to check for overlapping phrases…';
+    text.setAttribute('aria-label', 'Source text');
+    name.addEventListener('input', clearResult);
+    text.addEventListener('input', clearResult);
+    entry.append(head, text);
+    $('sourceList').appendChild(entry);
+    return text;
+  }
+  const readSources = () => [...$('sourceList').children].map(entry => ({
+    name: entry.querySelector('.source-name').value,
+    text: entry.querySelector('.source-text').value,
+  }));
+  $('addSourceBtn').addEventListener('click', () => { addSource().focus(); clearResult(); });
+  addSource();
 
   function renderStats() {
     const s = textStats(input.value);
@@ -1032,23 +1137,69 @@ if (typeof document !== 'undefined') {
   }
 
   $('checkBtn').addEventListener('click', () => {
-    const result = similarity(input.value, source.value);
+    const sources = readSources();
+    const result = compareSources(input.value, sources);
     const verdict = result.percent === 0 ? 'No matching phrases found.'
       : result.percent < 15 ? 'Low overlap — a few shared phrases.'
       : result.percent < 40 ? 'Noticeable overlap — rewrite the highlighted phrases.'
-      : 'High overlap — this closely follows the source.';
-    $('similarity').innerHTML =
-      `<div class="meter"><div class="fill" style="width:${result.percent}%"></div></div>` +
-      `<p><strong>${result.percent}% similarity</strong> with the source. ${result.note || verdict}</p>` +
-      (result.matchedPhrases.length
-        ? '<ul>' + result.matchedPhrases.map(p => `<li>“${p}…”</li>`).join('') + '</ul>' : '');
+      : 'High overlap — this closely follows the sources.';
+    const box = $('similarity');
+    box.textContent = '';
+    const meter = document.createElement('div');
+    meter.className = 'meter';
+    const fill = document.createElement('div');
+    fill.className = 'fill';
+    fill.style.width = result.percent + '%';
+    meter.appendChild(fill);
+    const summary = document.createElement('p');
+    const strong = document.createElement('strong');
+    strong.textContent = `${result.percent}% overall similarity`;
+    summary.append(strong, document.createTextNode(
+      ` across ${result.sources.length} source${result.sources.length === 1 ? '' : 's'}. ${result.note || verdict}`));
+    box.append(meter, summary);
+    // One score card per source: its own meter, percentage and the
+    // phrases it shares with your text. Names and phrases go in via
+    // textContent, so pasted markup can never become live HTML.
+    for (const s of result.sources) {
+      const card = document.createElement('div');
+      card.className = 'source-score';
+      const heading = document.createElement('h3');
+      heading.textContent = `${s.name} — ${s.percent}% similarity (${s.sourceWords} words)`;
+      const sMeter = document.createElement('div');
+      sMeter.className = 'meter';
+      const sFill = document.createElement('div');
+      sFill.className = 'fill';
+      sFill.style.width = s.percent + '%';
+      sMeter.appendChild(sFill);
+      card.append(heading, sMeter);
+      if (s.note) {
+        const note = document.createElement('p');
+        note.className = 'muted';
+        note.textContent = s.note;
+        card.appendChild(note);
+      } else if (s.matchedPhrases.length) {
+        const ul = document.createElement('ul');
+        for (const phrase of s.matchedPhrases) {
+          const li = document.createElement('li');
+          li.textContent = `“${phrase}…”`;
+          ul.appendChild(li);
+        }
+        card.appendChild(ul);
+      } else {
+        const none = document.createElement('p');
+        none.className = 'muted';
+        none.textContent = 'No matching phrases with this source.';
+        card.appendChild(none);
+      }
+      box.appendChild(card);
+    }
     if (result.matchedRanges.length) {
       const label = document.createElement('p');
       label.className = 'highlight-label';
       label.textContent = 'Your text with the matched passages highlighted:';
       const preview = document.createElement('div');
       preview.className = 'highlight-preview';
-      for (const segment of highlightSegments(input.value, source.value)) {
+      for (const segment of highlightSegments(input.value, sources)) {
         if (segment.matched) {
           const mark = document.createElement('mark');
           mark.textContent = segment.text;
@@ -1057,7 +1208,7 @@ if (typeof document !== 'undefined') {
           preview.appendChild(document.createTextNode(segment.text));
         }
       }
-      $('similarity').append(label, preview);
+      box.append(label, preview);
     }
   });
 
@@ -1124,9 +1275,8 @@ if (typeof document !== 'undefined') {
   });
 
   // A highlight preview describes the exact text that was checked;
-  // editing either box makes it stale, so clear the old result.
-  const clearResult = () => { $('similarity').innerHTML = ''; };
+  // editing your text (or any source, handled in addSource) makes it
+  // stale, so clear the old result.
   input.addEventListener('input', () => { renderStats(); clearResult(); });
-  source.addEventListener('input', clearResult);
   renderStats();
 }

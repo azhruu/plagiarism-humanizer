@@ -32,9 +32,12 @@
 
   <section class="panel">
     <div class="panel-head">
-      <label for="sourceText">Source to compare against <span class="muted">(optional)</span></label>
+      <span>Sources to compare against <span class="muted">(optional — add as many as you like, each gets its own score)</span></span>
     </div>
-    <textarea id="sourceText" rows="6" placeholder="Paste the original source text here to check for overlapping phrases…"></textarea>
+    <div id="sourceList"></div>
+    <div class="actions">
+      <button id="addSourceBtn" type="button">+ Add another source</button>
+    </div>
     <div class="tone-picker" role="radiogroup" aria-label="Humanizer tone">
       <span class="muted">Tone:</span>
       <label><input type="radio" name="tone" value="natural" checked> Natural</label>
@@ -66,7 +69,7 @@
     </div>
   </section>
 
-  <p class="note">How it works: originality is measured by overlapping 5-word phrases between your text and the source you paste, so it catches copied wording against material you provide. The humanizer swaps stiff formal wording, adds natural contractions and varies sentence rhythm — or pick a tone: formal expands contractions and lifts the register, casual relaxes the wording further. Strength controls how far the rewrite goes — light only smooths phrases and contractions, strong rewrites more wording and splits long sentences sooner — and a before–after diff under the result shows exactly what changed.</p>
+  <p class="note">How it works: originality is measured by overlapping 5-word phrases between your text and the sources you paste — add several and each gets its own score, with an overall score for wording matched by any of them — so it catches copied wording against material you provide. The humanizer swaps stiff formal wording, adds natural contractions and varies sentence rhythm — or pick a tone: formal expands contractions and lifts the register, casual relaxes the wording further. Strength controls how far the rewrite goes — light only smooths phrases and contractions, strong rewrites more wording and splits long sentences sooner — and a before–after diff under the result shows exactly what changed.</p>
 </main>
 
 <footer>Built by <a href="https://github.com/azhruu">azhruu</a> · vanilla HTML/CSS/JS, zero dependencies</footer>
