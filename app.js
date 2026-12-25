@@ -174,6 +174,139 @@ function highlightSegments(text, source) {
   return segments;
 }
 
+/* Plain-language reading of an overall similarity percentage, shared
+   by the on-screen result and the exported report so the two can
+   never disagree. */
+function similarityVerdict(percent) {
+  return percent === 0 ? 'No matching phrases found.'
+    : percent < 15 ? 'Low overlap — a few shared phrases.'
+    : percent < 40 ? 'Noticeable overlap — rewrite the highlighted phrases.'
+    : 'High overlap — this closely follows the sources.';
+}
+
+/* Escape the characters that would let a pasted source name or phrase
+   turn into live Markdown structure in the exported report. */
+function escapeMarkdown(text) {
+  return String(text).replace(/([\\`*_[\]<>#|])/g, '\\$1').replace(/\s+/g, ' ').trim();
+}
+
+function reportDateParts(date) {
+  const pad = n => String(n).padStart(2, '0');
+  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return { day, stamp: `${day} ${pad(date.getHours())}:${pad(date.getMinutes())}` };
+}
+
+/* Build the exportable originality report from a compareSources()
+   result and the exact text that was checked. Everything in it is
+   data the check actually computed — overall and per-source scores,
+   matched phrases, the matched passages in the writer's own wording,
+   word counts — plus the method note, so the report can never be
+   mistaken for a web-wide search. Returns the report as Markdown,
+   as plain text, and as a short copyable summary. */
+function buildOriginalityReport(checkedText, result, date = new Date()) {
+  const stats = textStats(checkedText);
+  const { day, stamp } = reportDateParts(date);
+  const verdict = result.note || similarityVerdict(result.percent);
+  const passages = (result.matchedRanges || [])
+    .map(range => checkedText.slice(range.start, range.end).replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+  const method = 'Method: share of your text\'s 5-word phrases that also appear in each pasted source; the overall score counts a phrase matched by several sources once. This compares against the sources listed below only — it is not a search against the whole web.';
+
+  const summaryLines = [
+    `Originality report — ${stamp}`,
+    `Overall similarity: ${result.percent}% across ${result.sources.length} source${result.sources.length === 1 ? '' : 's'} (${stats.words} words checked). ${verdict}`,
+    ...result.sources.map(s =>
+      `- ${s.name}: ${s.percent}% similarity (${s.sourceWords} source words, ${s.matchedPhrases.length} matched phrase${s.matchedPhrases.length === 1 ? '' : 's'})`),
+    method,
+  ];
+
+  const sourceSections = result.sources.map(s => ({
+    head: `${s.name} — ${s.percent}% similarity (${s.sourceWords} words)`,
+    note: s.note || (s.matchedPhrases.length ? '' : 'No matching phrases with this source.'),
+    phrases: s.note ? [] : s.matchedPhrases,
+  }));
+
+  // similarity() lists at most 20 matched phrases per source; say so
+  // when a list actually hit that cap rather than implying completeness.
+  const phraseCapNote = result.sources.some(s => s.matchedPhrases.length >= 20)
+    ? 'Phrase lists show up to 20 matched phrases per source.'
+    : '';
+
+  const markdown = [
+    '# Originality report',
+    '',
+    `- **Date:** ${stamp}`,
+    `- **Your text:** ${stats.words} words, ${stats.sentences} sentence${stats.sentences === 1 ? '' : 's'}`,
+    `- **Overall similarity:** ${result.percent}% across ${result.sources.length} source${result.sources.length === 1 ? '' : 's'}`,
+    `- **Verdict:** ${verdict}`,
+    '',
+    `_${method}_`,
+    '',
+    '## Per-source scores',
+    '',
+    ...sourceSections.flatMap(({ head, note, phrases }) => [
+      `### ${escapeMarkdown(head)}`,
+      '',
+      ...(phrases.length
+        ? phrases.map(phrase => `- “${escapeMarkdown(phrase)}…”`)
+        : [note]),
+      '',
+    ]),
+    ...(phraseCapNote ? [phraseCapNote, ''] : []),
+    '## Matched passages in your text',
+    '',
+    ...(passages.length
+      ? passages.map(passage => `- “${escapeMarkdown(passage)}”`)
+      : ['No matched passages.']),
+    '',
+    '## Your text as checked',
+    '',
+    checkedText.trim(),
+    '',
+  ].join('\n');
+
+  const plain = [
+    'Originality report',
+    '==================',
+    '',
+    `Date: ${stamp}`,
+    `Your text: ${stats.words} words, ${stats.sentences} sentence${stats.sentences === 1 ? '' : 's'}`,
+    `Overall similarity: ${result.percent}% across ${result.sources.length} source${result.sources.length === 1 ? '' : 's'}`,
+    `Verdict: ${verdict}`,
+    '',
+    method,
+    '',
+    'Per-source scores',
+    '-----------------',
+    '',
+    ...sourceSections.flatMap(({ head, note, phrases }) => [
+      head,
+      ...(phrases.length ? phrases.map(phrase => `- “${phrase}…”`) : [note]),
+      '',
+    ]),
+    ...(phraseCapNote ? [phraseCapNote, ''] : []),
+    'Matched passages in your text',
+    '-----------------------------',
+    '',
+    ...(passages.length
+      ? passages.map(passage => `- “${passage}”`)
+      : ['No matched passages.']),
+    '',
+    'Your text as checked',
+    '--------------------',
+    '',
+    checkedText.trim(),
+    '',
+  ].join('\n');
+
+  return {
+    markdown,
+    text: plain,
+    summary: summaryLines.join('\n'),
+    filenameBase: `originality-report-${day}`,
+  };
+}
+
 const TRANSITIONS = [
   'however', 'moreover', 'furthermore', 'therefore', 'consequently',
   'additionally', 'in addition', 'for example', 'for instance',
@@ -1024,7 +1157,7 @@ function diffWords(before, after) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { words, splitSentences, textStats, similarity, compareSources, highlightSegments, writingPatterns, humanize, restructureSentences, diffWords, TONES, STRENGTHS };
+  module.exports = { words, splitSentences, textStats, similarity, compareSources, highlightSegments, similarityVerdict, buildOriginalityReport, writingPatterns, humanize, restructureSentences, diffWords, TONES, STRENGTHS };
 }
 
 /* ---------- Browser UI ---------- */
@@ -1036,7 +1169,18 @@ if (typeof document !== 'undefined') {
      an editable name (shown beside its score) and a remove button;
      the last remaining entry cannot be removed. Editing any source
      makes a shown result stale, so it clears like editing your text. */
-  const clearResult = () => { $('similarity').innerHTML = ''; };
+  /* Snapshot of the last completed check, for the exportable report.
+     Editing your text or any source clears it along with the shown
+     result, so a downloaded report can never describe stale input. */
+  let lastCheck = null;
+  const reportButtons = () =>
+    [$('downloadReportMdBtn'), $('downloadReportTxtBtn'), $('copySummaryBtn')];
+  const clearResult = () => {
+    $('similarity').innerHTML = '';
+    lastCheck = null;
+    for (const btn of reportButtons()) btn.disabled = true;
+    $('reportStatus').textContent = 'Run a check first — the report exports that result.';
+  };
   let sourceCount = 0;
   function addSource() {
     sourceCount++;
@@ -1139,10 +1283,16 @@ if (typeof document !== 'undefined') {
   $('checkBtn').addEventListener('click', () => {
     const sources = readSources();
     const result = compareSources(input.value, sources);
-    const verdict = result.percent === 0 ? 'No matching phrases found.'
-      : result.percent < 15 ? 'Low overlap — a few shared phrases.'
-      : result.percent < 40 ? 'Noticeable overlap — rewrite the highlighted phrases.'
-      : 'High overlap — this closely follows the sources.';
+    const verdict = similarityVerdict(result.percent);
+    // Only a check that actually scored sources can be exported;
+    // a "paste a source / more text" note leaves the buttons off.
+    lastCheck = result.sources.length
+      ? { text: input.value, result, date: new Date() }
+      : null;
+    for (const btn of reportButtons()) btn.disabled = !lastCheck;
+    $('reportStatus').textContent = lastCheck
+      ? 'Report ready — download it or copy the summary.'
+      : 'Run a check first — the report exports that result.';
     const box = $('similarity');
     box.textContent = '';
     const meter = document.createElement('div');
@@ -1212,6 +1362,57 @@ if (typeof document !== 'undefined') {
     }
   });
 
+  /* Export the snapshot from the last check. The report is built at
+     click time from that snapshot, so its date is the check's date
+     and its scores are exactly the ones on screen. */
+  function downloadReport(format) {
+    if (!lastCheck) return;
+    const report = buildOriginalityReport(lastCheck.text, lastCheck.result, lastCheck.date);
+    const isMarkdown = format === 'md';
+    const blob = new Blob([isMarkdown ? report.markdown : report.text],
+      { type: isMarkdown ? 'text/markdown' : 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${report.filenameBase}.${format}`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    $('reportStatus').textContent = `Downloaded ${link.download}.`;
+  }
+  $('downloadReportMdBtn').addEventListener('click', () => downloadReport('md'));
+  $('downloadReportTxtBtn').addEventListener('click', () => downloadReport('txt'));
+
+  /* Clipboard with a fallback for contexts where the async Clipboard
+     API is unavailable (e.g. a plain file:// page): a temporary
+     textarea plus execCommand, reporting honestly if both fail. */
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      const helper = document.createElement('textarea');
+      helper.value = text;
+      helper.style.position = 'fixed';
+      helper.style.opacity = '0';
+      document.body.appendChild(helper);
+      helper.select();
+      let copied = false;
+      try { copied = document.execCommand('copy'); } catch { copied = false; }
+      helper.remove();
+      return copied;
+    }
+  }
+
+  $('copySummaryBtn').addEventListener('click', async () => {
+    if (!lastCheck) return;
+    const { summary } = buildOriginalityReport(lastCheck.text, lastCheck.result, lastCheck.date);
+    $('reportStatus').textContent = await copyText(summary)
+      ? 'Summary copied ✓'
+      : 'Copy failed in this browser — download the report instead.';
+  });
+
   const selectedTone = () =>
     document.querySelector('input[name="tone"]:checked')?.value || 'natural';
   const selectedStrength = () =>
@@ -1264,14 +1465,14 @@ if (typeof document !== 'undefined') {
   }
 
   $('copyBtn').addEventListener('click', async () => {
-    await navigator.clipboard.writeText(output.value);
-    $('copyBtn').textContent = 'Copied ✓';
+    $('copyBtn').textContent = await copyText(output.value) ? 'Copied ✓' : 'Copy failed';
     setTimeout(() => { $('copyBtn').textContent = 'Copy result'; }, 1500);
   });
 
   $('useOutputBtn').addEventListener('click', () => {
     input.value = output.value;
     renderStats();
+    clearResult();
   });
 
   // A highlight preview describes the exact text that was checked;

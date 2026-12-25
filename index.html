@@ -55,6 +55,12 @@
       <button id="humanizeBtn" class="primary alt">Humanize text</button>
     </div>
     <div id="similarity" class="similarity"></div>
+    <div class="actions">
+      <button id="downloadReportMdBtn" type="button" disabled>Download report (.md)</button>
+      <button id="downloadReportTxtBtn" type="button" disabled>Download report (.txt)</button>
+      <button id="copySummaryBtn" type="button" disabled>Copy summary</button>
+      <span id="reportStatus" class="muted" role="status" aria-live="polite">Run a check first — the report exports that result.</span>
+    </div>
   </section>
 
   <section class="panel" id="outputWrap" hidden>
@@ -69,7 +75,7 @@
     </div>
   </section>
 
-  <p class="note">How it works: originality is measured by overlapping 5-word phrases between your text and the sources you paste — add several and each gets its own score, with an overall score for wording matched by any of them — so it catches copied wording against material you provide. The humanizer swaps stiff formal wording, adds natural contractions and varies sentence rhythm — or pick a tone: formal expands contractions and lifts the register, casual relaxes the wording further. Strength controls how far the rewrite goes — light only smooths phrases and contractions, strong rewrites more wording and splits long sentences sooner — and a before–after diff under the result shows exactly what changed.</p>
+  <p class="note">How it works: originality is measured by overlapping 5-word phrases between your text and the sources you paste — add several and each gets its own score, with an overall score for wording matched by any of them — so it catches copied wording against material you provide. The humanizer swaps stiff formal wording, adds natural contractions and varies sentence rhythm — or pick a tone: formal expands contractions and lifts the register, casual relaxes the wording further. Strength controls how far the rewrite goes — light only smooths phrases and contractions, strong rewrites more wording and splits long sentences sooner — and a before–after diff under the result shows exactly what changed. After a check, download the originality report as Markdown or plain text, or copy a short summary — it records the date, overall and per-source scores, matched phrases and passages, and the method, and is generated locally like everything else.</p>
 </main>
 
 <footer>Built by <a href="https://github.com/azhruu">azhruu</a> · vanilla HTML/CSS/JS, zero dependencies</footer>

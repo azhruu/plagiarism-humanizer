@@ -16,6 +16,6 @@
 - [x] Larger synonym dictionary and more phrase-level rewrites
 - [x] Sentence restructuring: merge short choppy sentences and vary sentence openers
 - [x] Compare against multiple sources with a score per source
-- [ ] Exportable originality report (download as text/Markdown) and copyable summary
+- [x] Exportable originality report (download as text/Markdown) and copyable summary
 - [ ] History saved in localStorage, plus sample texts to try instantly
 - [ ] Light theme, final UI polish and accessibility pass
