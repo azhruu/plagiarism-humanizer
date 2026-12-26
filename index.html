@@ -20,6 +20,11 @@
       <span id="wordCount" class="muted">0 words</span>
     </div>
     <textarea id="inputText" rows="10" placeholder="Paste or write your text here…"></textarea>
+    <div class="actions">
+      <span class="muted">Try a sample:</span>
+      <span id="sampleButtons" class="sample-buttons"></span>
+      <span id="sampleStatus" class="muted" role="status" aria-live="polite"></span>
+    </div>
     <div id="stats" class="stats"></div>
   </section>
 
@@ -75,7 +80,16 @@
     </div>
   </section>
 
-  <p class="note">How it works: originality is measured by overlapping 5-word phrases between your text and the sources you paste — add several and each gets its own score, with an overall score for wording matched by any of them — so it catches copied wording against material you provide. The humanizer swaps stiff formal wording, adds natural contractions and varies sentence rhythm — or pick a tone: formal expands contractions and lifts the register, casual relaxes the wording further. Strength controls how far the rewrite goes — light only smooths phrases and contractions, strong rewrites more wording and splits long sentences sooner — and a before–after diff under the result shows exactly what changed. After a check, download the originality report as Markdown or plain text, or copy a short summary — it records the date, overall and per-source scores, matched phrases and passages, and the method, and is generated locally like everything else.</p>
+  <section class="panel">
+    <div class="panel-head">
+      <span>History <span class="muted">(saved in this browser only — restore any check or rewrite)</span></span>
+      <button id="clearHistoryBtn" type="button">Clear history</button>
+    </div>
+    <div id="historyList"></div>
+    <p id="historyStatus" class="muted" role="status" aria-live="polite"></p>
+  </section>
+
+  <p class="note">How it works: originality is measured by overlapping 5-word phrases between your text and the sources you paste — add several and each gets its own score, with an overall score for wording matched by any of them — so it catches copied wording against material you provide. The humanizer swaps stiff formal wording, adds natural contractions and varies sentence rhythm — or pick a tone: formal expands contractions and lifts the register, casual relaxes the wording further. Strength controls how far the rewrite goes — light only smooths phrases and contractions, strong rewrites more wording and splits long sentences sooner — and a before–after diff under the result shows exactly what changed. After a check, download the originality report as Markdown or plain text, or copy a short summary — it records the date, overall and per-source scores, matched phrases and passages, and the method, and is generated locally like everything else. The sample buttons load ready-made texts (one overlapping its source, one stiff, one clean) so both tools can be tried instantly, and every check or humanize is kept in a history list stored only in this browser — restore one to get its text, sources and result back, or delete entries and clear the list whenever you like.</p>
 </main>
 
 <footer>Built by <a href="https://github.com/azhruu">azhruu</a> · vanilla HTML/CSS/JS, zero dependencies</footer>

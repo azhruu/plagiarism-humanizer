@@ -17,5 +17,5 @@
 - [x] Sentence restructuring: merge short choppy sentences and vary sentence openers
 - [x] Compare against multiple sources with a score per source
 - [x] Exportable originality report (download as text/Markdown) and copyable summary
-- [ ] History saved in localStorage, plus sample texts to try instantly
+- [x] History saved in localStorage, plus sample texts to try instantly
 - [ ] Light theme, final UI polish and accessibility pass

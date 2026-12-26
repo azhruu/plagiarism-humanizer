@@ -1156,8 +1156,110 @@ function diffWords(before, after) {
   return runs;
 }
 
+/* ---------- Sample texts + history ----------
+   Samples are original writing made for this tool: one overlaps its
+   source on purpose (so a check lights up), one is stiff and robotic
+   (so the humanizer has something to fix), and one is clean, natural
+   writing that should score low and barely change. History entries
+   are plain data; the browser layer persists them to localStorage,
+   so nothing here touches storage and the logic stays testable. */
+const SAMPLE_TEXTS = [
+  {
+    id: 'overlapping-essay',
+    title: 'Overlapping essay paragraph',
+    hint: 'Shares wording with its source — run the check to see it highlighted.',
+    text: 'Regular exercise is widely regarded as one of the most effective ways to improve both physical and mental health. Studies show that people who exercise for thirty minutes a day report better sleep, lower stress, and a stronger immune system. In addition, regular exercise is widely regarded as one of the most effective ways to stay independent as you get older.',
+    sources: [{
+      name: 'Sample source — exercise article',
+      text: 'Health experts agree that regular exercise is widely regarded as one of the most effective ways to improve both physical and mental health. Even a daily walk can lift your mood, sharpen your focus, and help you sleep more deeply at night.',
+    }],
+  },
+  {
+    id: 'stiff-report',
+    title: 'Stiff, robotic report',
+    hint: 'Formal and repetitive — try the humanizer, then switch tone and strength.',
+    text: 'It is important to note that the utilization of modern technology is essential in order to facilitate communication. Furthermore, it is important to note that individuals utilize digital tools in order to purchase products and obtain information. In conclusion, the utilization of technology will continue to increase due to the fact that it is extremely beneficial.',
+    sources: [],
+  },
+  {
+    id: 'clean-writing',
+    title: 'Clean, natural writing',
+    hint: 'Already human — a check against its source should come back low.',
+    text: 'My grandmother kept a tin of buttons by the window, and every winter she would tip them onto the table and sort them by colour while the kettle boiled. I never understood why, but the soft clicking sound still means home to me.',
+    sources: [{
+      name: 'Sample source — sewing guide',
+      text: 'To replace a missing button, thread a needle, knot the end, and sew through each hole several times before tying off underneath the fabric.',
+    }],
+  },
+];
+
+const HISTORY_KEY = 'plagiarism-humanizer-history-v1';
+const HISTORY_LIMIT = 20;
+const HISTORY_TEXT_LIMIT = 20000;
+
+const clipHistoryText = text => String(text || '').slice(0, HISTORY_TEXT_LIMIT);
+
+/* One history entry. `kind` is 'check' or 'humanize'; checks carry
+   the sources and overall score, humanizes carry the result plus the
+   tone/strength that produced it, so either can be restored exactly. */
+function makeHistoryEntry(kind, data, date = new Date()) {
+  const text = clipHistoryText(data.text);
+  return {
+    id: `${date.getTime()}-${kind}`,
+    kind,
+    at: date.toISOString(),
+    preview: text.replace(/\s+/g, ' ').trim().slice(0, 90),
+    text,
+    sources: (data.sources || []).map(s => ({
+      name: String(s.name || ''),
+      text: clipHistoryText(s.text),
+    })),
+    percent: typeof data.percent === 'number' ? data.percent : null,
+    output: data.output ? clipHistoryText(data.output) : '',
+    tone: data.tone || '',
+    strength: data.strength || '',
+  };
+}
+
+/* Newest first, capped, and an identical repeat of the newest entry
+   (same kind, text and result) replaces it instead of piling up. */
+function addHistoryEntry(list, entry) {
+  const rest = (Array.isArray(list) ? list : []).filter(e => !(
+    e.kind === entry.kind && e.text === entry.text &&
+    e.output === entry.output && e.percent === entry.percent &&
+    JSON.stringify(e.sources || []) === JSON.stringify(entry.sources || [])
+  ));
+  return [entry, ...rest].slice(0, HISTORY_LIMIT);
+}
+
+/* Tolerant parse of whatever is in storage: bad JSON, a non-array, or
+   malformed entries all degrade to the entries that are usable. */
+function parseHistory(json) {
+  let parsed;
+  try { parsed = JSON.parse(json); } catch { return []; }
+  if (!Array.isArray(parsed)) return [];
+  return parsed.filter(e => e && typeof e === 'object' &&
+    (e.kind === 'check' || e.kind === 'humanize') &&
+    typeof e.text === 'string' && e.text.trim())
+    .map(e => ({
+      id: String(e.id || ''),
+      kind: e.kind,
+      at: String(e.at || ''),
+      preview: String(e.preview || e.text.replace(/\s+/g, ' ').trim().slice(0, 90)),
+      text: clipHistoryText(e.text),
+      sources: Array.isArray(e.sources) ? e.sources
+        .filter(s => s && typeof s.text === 'string')
+        .map(s => ({ name: String(s.name || ''), text: clipHistoryText(s.text) })) : [],
+      percent: typeof e.percent === 'number' ? e.percent : null,
+      output: typeof e.output === 'string' ? clipHistoryText(e.output) : '',
+      tone: String(e.tone || ''),
+      strength: String(e.strength || ''),
+    }))
+    .slice(0, HISTORY_LIMIT);
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { words, splitSentences, textStats, similarity, compareSources, highlightSegments, similarityVerdict, buildOriginalityReport, writingPatterns, humanize, restructureSentences, diffWords, TONES, STRENGTHS };
+  module.exports = { words, splitSentences, textStats, similarity, compareSources, highlightSegments, similarityVerdict, buildOriginalityReport, writingPatterns, humanize, restructureSentences, diffWords, SAMPLE_TEXTS, HISTORY_KEY, HISTORY_LIMIT, makeHistoryEntry, addHistoryEntry, parseHistory, TONES, STRENGTHS };
 }
 
 /* ---------- Browser UI ---------- */
@@ -1182,7 +1284,7 @@ if (typeof document !== 'undefined') {
     $('reportStatus').textContent = 'Run a check first — the report exports that result.';
   };
   let sourceCount = 0;
-  function addSource() {
+  function addSource(initial) {
     sourceCount++;
     const entry = document.createElement('div');
     entry.className = 'source-entry';
@@ -1191,7 +1293,7 @@ if (typeof document !== 'undefined') {
     const name = document.createElement('input');
     name.type = 'text';
     name.className = 'source-name';
-    name.value = `Source ${sourceCount}`;
+    name.value = initial?.name || `Source ${sourceCount}`;
     name.setAttribute('aria-label', 'Source name');
     const remove = document.createElement('button');
     remove.type = 'button';
@@ -1206,6 +1308,7 @@ if (typeof document !== 'undefined') {
     const text = document.createElement('textarea');
     text.className = 'source-text';
     text.rows = 6;
+    text.value = initial?.text || '';
     text.placeholder = 'Paste the original source text here to check for overlapping phrases…';
     text.setAttribute('aria-label', 'Source text');
     name.addEventListener('input', clearResult);
@@ -1220,6 +1323,132 @@ if (typeof document !== 'undefined') {
   }));
   $('addSourceBtn').addEventListener('click', () => { addSource().focus(); clearResult(); });
   addSource();
+
+  /* Replace the whole source list (sample load / history restore).
+     Always leaves at least one entry, matching the remove rule. */
+  function setSources(sources) {
+    $('sourceList').textContent = '';
+    sourceCount = 0;
+    if (!sources?.length) { addSource(); return; }
+    for (const source of sources) addSource(source);
+  }
+
+  /* History lives only in this browser's localStorage. Storage can
+     be unavailable (private mode, file:// quirks), so every access
+     is guarded and the tool keeps working without it. */
+  const loadHistory = () => {
+    try { return parseHistory(localStorage.getItem(HISTORY_KEY)); }
+    catch { return []; }
+  };
+  let history = loadHistory();
+  const saveHistory = () => {
+    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); }
+    catch { /* storage full or blocked: history just won't persist */ }
+  };
+
+  function renderHistory() {
+    const box = $('historyList');
+    box.textContent = '';
+    $('clearHistoryBtn').disabled = !history.length;
+    if (!history.length) {
+      const empty = document.createElement('p');
+      empty.className = 'muted';
+      empty.textContent = 'No history yet — run a check or humanize some text and it will be saved here, in this browser only.';
+      box.appendChild(empty);
+      return;
+    }
+    for (const entry of history) {
+      const row = document.createElement('div');
+      row.className = 'history-entry';
+      const meta = document.createElement('div');
+      meta.className = 'history-meta';
+      const when = entry.at ? new Date(entry.at) : null;
+      const whenText = when && !Number.isNaN(when.getTime())
+        ? when.toLocaleString() : 'earlier';
+      const detail = entry.kind === 'check'
+        ? `Originality check · ${entry.percent ?? '—'}% overall · ${whenText}`
+        : `Humanized (${entry.tone || 'natural'}, ${entry.strength || 'medium'}) · ${whenText}`;
+      const title = document.createElement('strong');
+      title.textContent = detail;
+      const preview = document.createElement('span');
+      preview.className = 'muted';
+      preview.textContent = entry.preview;
+      meta.append(title, preview);
+      const restore = document.createElement('button');
+      restore.type = 'button';
+      restore.textContent = 'Restore';
+      restore.addEventListener('click', () => restoreEntry(entry));
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = 'Delete';
+      remove.addEventListener('click', () => {
+        history = history.filter(e => e !== entry);
+        saveHistory();
+        renderHistory();
+      });
+      row.append(meta, restore, remove);
+      box.appendChild(row);
+    }
+  }
+
+  function recordHistory(kind, data) {
+    if (!data.text?.trim()) return;
+    history = addHistoryEntry(history, makeHistoryEntry(kind, data));
+    saveHistory();
+    renderHistory();
+  }
+
+  function restoreEntry(entry) {
+    input.value = entry.text;
+    setSources(entry.sources);
+    for (const [name, value] of [['tone', entry.tone], ['strength', entry.strength]]) {
+      if (!value) continue;
+      const radio = document.querySelector(`input[name="${name}"][value="${value}"]`);
+      if (radio) radio.checked = true;
+    }
+    if (entry.kind === 'humanize' && entry.output) {
+      output.value = entry.output;
+      $('outputLabel').textContent =
+        `Humanized result (${entry.tone || 'natural'}, ${entry.strength || 'medium'})`;
+      $('outputWrap').hidden = false;
+      renderDiff(entry.text, entry.output);
+    } else {
+      $('outputWrap').hidden = true;
+    }
+    renderStats();
+    clearResult();
+    $('historyStatus').textContent = entry.kind === 'check'
+      ? 'Restored — run the check again to see its scores.'
+      : 'Restored your text and its humanized result.';
+    input.focus();
+  }
+
+  $('clearHistoryBtn').addEventListener('click', () => {
+    history = [];
+    saveHistory();
+    renderHistory();
+    $('historyStatus').textContent = 'History cleared.';
+  });
+
+  /* Sample texts: one click loads the text (and its source, when it
+     has one) so the check and humanizer can be tried instantly. */
+  function loadSample(sample) {
+    input.value = sample.text;
+    setSources(sample.sources);
+    $('outputWrap').hidden = true;
+    renderStats();
+    clearResult();
+    $('sampleStatus').textContent = sample.hint;
+    input.focus();
+  }
+  for (const sample of SAMPLE_TEXTS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = sample.title;
+    btn.addEventListener('click', () => loadSample(sample));
+    $('sampleButtons').appendChild(btn);
+  }
+  renderHistory();
 
   function renderStats() {
     const s = textStats(input.value);
@@ -1293,6 +1522,9 @@ if (typeof document !== 'undefined') {
     $('reportStatus').textContent = lastCheck
       ? 'Report ready — download it or copy the summary.'
       : 'Run a check first — the report exports that result.';
+    if (lastCheck) {
+      recordHistory('check', { text: input.value, sources, percent: result.percent });
+    }
     const box = $('similarity');
     box.textContent = '';
     const meter = document.createElement('div');
@@ -1446,21 +1678,30 @@ if (typeof document !== 'undefined') {
     box.appendChild(view);
   }
 
-  function runHumanize() {
+  /* Only an explicit Humanize click is recorded; the tone/strength
+     re-runs below pass record=false so comparing registers does not
+     fill the history with near-duplicates. */
+  function runHumanize(record = true) {
     const tone = selectedTone(), strength = selectedStrength();
     output.value = humanize(input.value, tone, strength);
     $('outputLabel').textContent = `Humanized result (${tone}, ${strength})`;
     $('outputWrap').hidden = false;
     renderDiff(input.value, output.value);
+    if (record) {
+      recordHistory('humanize', {
+        text: input.value, sources: readSources(),
+        output: output.value, tone, strength,
+      });
+    }
   }
 
-  $('humanizeBtn').addEventListener('click', runHumanize);
+  $('humanizeBtn').addEventListener('click', () => runHumanize());
 
   // Switching tone or strength after a result is on screen re-runs it,
   // so the registers and strengths can be compared without re-clicking.
   for (const radio of document.querySelectorAll('input[name="tone"], input[name="strength"]')) {
     radio.addEventListener('change', () => {
-      if (!$('outputWrap').hidden) runHumanize();
+      if (!$('outputWrap').hidden) runHumanize(false);
     });
   }
 
