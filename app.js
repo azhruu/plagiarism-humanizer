@@ -1258,14 +1258,51 @@ function parseHistory(json) {
     .slice(0, HISTORY_LIMIT);
 }
 
+
+/* Theme choice: a saved 'light'/'dark' always wins; anything else
+   (first visit, blocked storage, a stale value) follows the system
+   preference. Pure so the rule can be unit-tested outside the DOM. */
+const THEME_KEY = 'ph-theme';
+function resolveTheme(stored, prefersLight) {
+  if (stored === 'light' || stored === 'dark') return stored;
+  return prefersLight ? 'light' : 'dark';
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { words, splitSentences, textStats, similarity, compareSources, highlightSegments, similarityVerdict, buildOriginalityReport, writingPatterns, humanize, restructureSentences, diffWords, SAMPLE_TEXTS, HISTORY_KEY, HISTORY_LIMIT, makeHistoryEntry, addHistoryEntry, parseHistory, TONES, STRENGTHS };
+  module.exports = { words, splitSentences, textStats, similarity, compareSources, highlightSegments, similarityVerdict, buildOriginalityReport, writingPatterns, humanize, restructureSentences, diffWords, SAMPLE_TEXTS, HISTORY_KEY, HISTORY_LIMIT, makeHistoryEntry, addHistoryEntry, parseHistory, TONES, STRENGTHS, THEME_KEY, resolveTheme };
 }
 
 /* ---------- Browser UI ---------- */
 if (typeof document !== 'undefined') {
   const $ = id => document.getElementById(id);
   const input = $('inputText'), output = $('outputText');
+
+  /* Theme toggle: flips data-theme on <html> (the inline script in
+     index.html set the initial value before first paint), remembers
+     the choice, and keeps following the system setting only while
+     the user has not made an explicit choice. Storage failures are
+     ignored — the toggle still works for the session. */
+  const themeToggle = $('themeToggle');
+  const systemLight = window.matchMedia('(prefers-color-scheme: light)');
+  const storedTheme = () => {
+    try { return localStorage.getItem(THEME_KEY); } catch { return null; }
+  };
+  function applyTheme(theme) {
+    document.documentElement.dataset.theme = theme;
+    themeToggle.setAttribute('aria-pressed', String(theme === 'light'));
+    themeToggle.textContent = theme === 'light'
+      ? 'Switch to dark theme' : 'Switch to light theme';
+  }
+  applyTheme(resolveTheme(storedTheme(), systemLight.matches));
+  themeToggle.addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+    applyTheme(next);
+    try { localStorage.setItem(THEME_KEY, next); } catch { /* session-only */ }
+  });
+  systemLight.addEventListener?.('change', event => {
+    if (!storedTheme()) applyTheme(resolveTheme(null, event.matches));
+  });
+
 
   /* Source list: one entry to start, more added on demand. Each has
      an editable name (shown beside its score) and a remove button;

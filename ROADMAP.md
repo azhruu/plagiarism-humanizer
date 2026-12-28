@@ -18,4 +18,4 @@
 - [x] Compare against multiple sources with a score per source
 - [x] Exportable originality report (download as text/Markdown) and copyable summary
 - [x] History saved in localStorage, plus sample texts to try instantly
-- [ ] Light theme, final UI polish and accessibility pass
+- [x] Light theme, final UI polish and accessibility pass
