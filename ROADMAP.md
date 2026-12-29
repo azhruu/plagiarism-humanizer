@@ -19,3 +19,4 @@
 - [x] Exportable originality report (download as text/Markdown) and copyable summary
 - [x] History saved in localStorage, plus sample texts to try instantly
 - [x] Light theme, final UI polish and accessibility pass
+- [x] Download the humanized result as a dated .txt file, with a live output word count

@@ -84,12 +84,15 @@ try {
   <section class="panel" id="outputWrap" hidden>
     <div class="panel-head">
       <label for="outputText" id="outputLabel">Humanized result</label>
+      <span id="outputWordCount" class="muted">0 words</span>
     </div>
     <textarea id="outputText" rows="10"></textarea>
     <div id="diffView" class="diff-view"></div>
     <div class="actions">
       <button id="copyBtn">Copy result</button>
+      <button id="downloadOutputBtn" type="button" disabled>Download result (.txt)</button>
       <button id="useOutputBtn">Use as my text</button>
+      <span id="outputStatus" class="muted" role="status" aria-live="polite"></span>
     </div>
   </section>
 

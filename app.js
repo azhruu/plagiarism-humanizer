@@ -196,6 +196,16 @@ function reportDateParts(date) {
   return { day, stamp: `${day} ${pad(date.getHours())}:${pad(date.getMinutes())}` };
 }
 
+/* Filename for a downloaded humanized result, stamped with the day
+   and the tone/strength that produced it so saved drafts stay
+   distinguishable. Unknown values fall back to the defaults rather
+   than leaking arbitrary text into a filename. */
+function humanizedFilename(tone, strength, date = new Date()) {
+  const safeTone = ['natural', 'formal', 'casual'].includes(tone) ? tone : 'natural';
+  const safeStrength = ['light', 'medium', 'strong'].includes(strength) ? strength : 'medium';
+  return `humanized-${safeTone}-${safeStrength}-${reportDateParts(date).day}.txt`;
+}
+
 /* Build the exportable originality report from a compareSources()
    result and the exact text that was checked. Everything in it is
    data the check actually computed — overall and per-source scores,
@@ -1269,7 +1279,7 @@ function resolveTheme(stored, prefersLight) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { words, splitSentences, textStats, similarity, compareSources, highlightSegments, similarityVerdict, buildOriginalityReport, writingPatterns, humanize, restructureSentences, diffWords, SAMPLE_TEXTS, HISTORY_KEY, HISTORY_LIMIT, makeHistoryEntry, addHistoryEntry, parseHistory, TONES, STRENGTHS, THEME_KEY, resolveTheme };
+  module.exports = { words, splitSentences, textStats, similarity, compareSources, highlightSegments, similarityVerdict, buildOriginalityReport, humanizedFilename, writingPatterns, humanize, restructureSentences, diffWords, SAMPLE_TEXTS, HISTORY_KEY, HISTORY_LIMIT, makeHistoryEntry, addHistoryEntry, parseHistory, TONES, STRENGTHS, THEME_KEY, resolveTheme };
 }
 
 /* ---------- Browser UI ---------- */
@@ -1718,10 +1728,18 @@ if (typeof document !== 'undefined') {
   /* Only an explicit Humanize click is recorded; the tone/strength
      re-runs below pass record=false so comparing registers does not
      fill the history with near-duplicates. */
+  function renderOutputCount() {
+    const count = words(output.value).length;
+    $('outputWordCount').textContent = `${count} word${count === 1 ? '' : 's'}`;
+    $('downloadOutputBtn').disabled = count === 0;
+  }
+
   function runHumanize(record = true) {
     const tone = selectedTone(), strength = selectedStrength();
     output.value = humanize(input.value, tone, strength);
     $('outputLabel').textContent = `Humanized result (${tone}, ${strength})`;
+    $('outputStatus').textContent = '';
+    renderOutputCount();
     $('outputWrap').hidden = false;
     renderDiff(input.value, output.value);
     if (record) {
@@ -1745,6 +1763,31 @@ if (typeof document !== 'undefined') {
   $('copyBtn').addEventListener('click', async () => {
     $('copyBtn').textContent = await copyText(output.value) ? 'Copied ✓' : 'Copy failed';
     setTimeout(() => { $('copyBtn').textContent = 'Copy result'; }, 1500);
+  });
+
+  /* Download the result exactly as shown (including any manual
+     edits in the output box) as a plain-text file, generated
+     locally like the originality report. */
+  $('downloadOutputBtn').addEventListener('click', () => {
+    if (!words(output.value).length) return;
+    const filename = humanizedFilename(selectedTone(), selectedStrength());
+    const blob = new Blob([output.value], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    $('outputStatus').textContent = `Downloaded ${filename}.`;
+  });
+
+  // Manual edits to the result keep its word count (and the
+  // download button's enabled state) honest.
+  output.addEventListener('input', () => {
+    renderOutputCount();
+    $('outputStatus').textContent = '';
   });
 
   $('useOutputBtn').addEventListener('click', () => {
