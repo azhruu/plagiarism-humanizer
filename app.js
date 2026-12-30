@@ -41,6 +41,7 @@ function textStats(text) {
   return {
     words: ws.length,
     characters: text.length,
+    charactersNoSpaces: text.replace(/\s/g, '').length,
     sentences: sentences.length,
     paragraphs: paragraphs.length,
     avgSentenceLength: Math.round(avgSentence * 10) / 10,
@@ -50,6 +51,15 @@ function textStats(text) {
     readingMinutes: Math.max(1, Math.round(ws.length / 200)),
     flesch: Math.round(Math.max(0, Math.min(100, flesch))),
   };
+}
+
+/* Live count label for the editor headers: words plus characters
+   with and without spaces, since essays and abstracts often carry
+   a character limit as well as a word limit. */
+function countLabel(text) {
+  const s = textStats(text);
+  const plural = (n, unit) => `${n.toLocaleString('en-GB')} ${unit}${n === 1 ? '' : 's'}`;
+  return `${plural(s.words, 'word')} \u00b7 ${plural(s.characters, 'character')} (${s.charactersNoSpaces.toLocaleString('en-GB')} without spaces)`;
 }
 
 /* Words with their character offsets in the original text, so a match
@@ -1279,7 +1289,7 @@ function resolveTheme(stored, prefersLight) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { words, splitSentences, textStats, similarity, compareSources, highlightSegments, similarityVerdict, buildOriginalityReport, humanizedFilename, writingPatterns, humanize, restructureSentences, diffWords, SAMPLE_TEXTS, HISTORY_KEY, HISTORY_LIMIT, makeHistoryEntry, addHistoryEntry, parseHistory, TONES, STRENGTHS, THEME_KEY, resolveTheme };
+  module.exports = { words, countLabel, splitSentences, textStats, similarity, compareSources, highlightSegments, similarityVerdict, buildOriginalityReport, humanizedFilename, writingPatterns, humanize, restructureSentences, diffWords, SAMPLE_TEXTS, HISTORY_KEY, HISTORY_LIMIT, makeHistoryEntry, addHistoryEntry, parseHistory, TONES, STRENGTHS, THEME_KEY, resolveTheme };
 }
 
 /* ---------- Browser UI ---------- */
@@ -1510,7 +1520,7 @@ if (typeof document !== 'undefined') {
     ];
     $('stats').innerHTML = cards.map(([label, value]) =>
       `<div class="card"><span class="value">${value}</span><span class="label">${label}</span></div>`).join('');
-    $('wordCount').textContent = s.words + ' words';
+    $('wordCount').textContent = countLabel(input.value);
     renderPatterns();
   }
 
@@ -1730,7 +1740,7 @@ if (typeof document !== 'undefined') {
      fill the history with near-duplicates. */
   function renderOutputCount() {
     const count = words(output.value).length;
-    $('outputWordCount').textContent = `${count} word${count === 1 ? '' : 's'}`;
+    $('outputWordCount').textContent = countLabel(output.value);
     $('downloadOutputBtn').disabled = count === 0;
   }
 
