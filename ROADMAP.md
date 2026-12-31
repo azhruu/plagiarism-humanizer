@@ -21,3 +21,4 @@
 - [x] Light theme, final UI polish and accessibility pass
 - [x] Download the humanized result as a dated .txt file, with a live output word count
 - [x] Live character counts (with and without spaces) beside the word counts in both editors — polish, added after the roadmap was complete
+- [x] Import a draft from a local .txt/.md file (button or drag-and-drop, 2 MB cap, read in the browser only) — polish, added after the roadmap was complete

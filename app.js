@@ -1288,8 +1288,22 @@ function resolveTheme(stored, prefersLight) {
   return prefersLight ? 'light' : 'dark';
 }
 
+/* Importing a draft from a local .txt/.md file: only plain-text files
+   up to 2 MB are accepted, so a stray binary (a PDF, an image) can
+   never dump garbage into the editor. Pure so the rule is testable. */
+const IMPORT_MAX_BYTES = 2 * 1024 * 1024;
+function validateImportFile(name, type, size) {
+  const lower = String(name || '').toLowerCase();
+  const textExt = /\.(txt|md|markdown|text)$/.test(lower);
+  const textType = !type || type.startsWith('text/') || type === 'application/octet-stream';
+  if (!textExt || !textType) return { ok: false, error: 'Only plain-text files (.txt or .md) can be imported.' };
+  if (!size) return { ok: false, error: 'That file is empty.' };
+  if (size > IMPORT_MAX_BYTES) return { ok: false, error: 'That file is larger than 2 MB — paste the text instead.' };
+  return { ok: true, error: '' };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { words, countLabel, splitSentences, textStats, similarity, compareSources, highlightSegments, similarityVerdict, buildOriginalityReport, humanizedFilename, writingPatterns, humanize, restructureSentences, diffWords, SAMPLE_TEXTS, HISTORY_KEY, HISTORY_LIMIT, makeHistoryEntry, addHistoryEntry, parseHistory, TONES, STRENGTHS, THEME_KEY, resolveTheme };
+  module.exports = { words, countLabel, splitSentences, textStats, similarity, compareSources, highlightSegments, similarityVerdict, buildOriginalityReport, humanizedFilename, writingPatterns, humanize, restructureSentences, diffWords, SAMPLE_TEXTS, HISTORY_KEY, HISTORY_LIMIT, makeHistoryEntry, addHistoryEntry, parseHistory, TONES, STRENGTHS, THEME_KEY, resolveTheme, IMPORT_MAX_BYTES, validateImportFile };
 }
 
 /* ---------- Browser UI ---------- */
@@ -1809,6 +1823,40 @@ if (typeof document !== 'undefined') {
   // A highlight preview describes the exact text that was checked;
   // editing your text (or any source, handled in addSource) makes it
   // stale, so clear the old result.
+
+  /* Import a draft from a local file (button or drag-and-drop onto
+     the editor). The file is read in the browser only — nothing is
+     uploaded — and a fresh import clears any stale result, like
+     editing the text by hand does. */
+  async function importFile(file) {
+    const status = $('importStatus');
+    if (!file) return;
+    const check = validateImportFile(file.name, file.type, file.size);
+    if (!check.ok) { status.textContent = check.error; return; }
+    try {
+      const text = (await file.text()).replace(/^\uFEFF/, '');
+      if (!text.trim()) { status.textContent = 'That file has no text in it.'; return; }
+      input.value = text;
+      $('outputWrap').hidden = true;
+      renderStats();
+      clearResult();
+      status.textContent = `Imported ${file.name} (${countLabel(text).split(' \u00b7 ')[0]}) \u2014 read locally, nothing uploaded.`;
+      input.focus();
+    } catch {
+      status.textContent = 'That file could not be read \u2014 try pasting the text instead.';
+    }
+  }
+  $('importBtn').addEventListener('click', () => $('importFile').click());
+  $('importFile').addEventListener('change', event => {
+    importFile(event.target.files[0]);
+    event.target.value = '';
+  });
+  input.addEventListener('dragover', event => event.preventDefault());
+  input.addEventListener('drop', event => {
+    const file = event.dataTransfer?.files?.[0];
+    if (file) { event.preventDefault(); importFile(file); }
+  });
+
   input.addEventListener('input', () => { renderStats(); clearResult(); });
   renderStats();
 }

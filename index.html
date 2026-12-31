@@ -32,11 +32,14 @@ try {
       <label for="inputText">Your text</label>
       <span id="wordCount" class="muted">0 words · 0 characters (0 without spaces)</span>
     </div>
-    <textarea id="inputText" rows="10" placeholder="Paste or write your text here…"></textarea>
+    <textarea id="inputText" rows="10" placeholder="Paste or write your text here… (or drop a .txt / .md file onto this box)"></textarea>
     <div class="actions">
       <span class="muted">Try a sample:</span>
       <span id="sampleButtons" class="sample-buttons"></span>
       <span id="sampleStatus" class="muted" role="status" aria-live="polite"></span>
+      <button id="importBtn" type="button">Import .txt / .md file</button>
+      <input id="importFile" type="file" accept=".txt,.md,.markdown,.text,text/plain,text/markdown" hidden>
+      <span id="importStatus" class="muted" role="status" aria-live="polite"></span>
     </div>
     <div id="stats" class="stats" aria-label="Writing statistics"></div>
   </section>
