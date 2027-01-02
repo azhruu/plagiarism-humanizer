@@ -25,20 +25,31 @@ const normalize = (s) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-/* Matched only if the result really contains the sentence's wording:
-   the exact normalized phrase, or at least 80% of its words in order
-   as one run inside the result text. */
-function resultMatches(sentence, resultText) {
+/* Score how much of a sentence's wording a result contains:
+   the exact phrase / a long run of its words scores 1, otherwise
+   the share of its content words present in the result. A sentence
+   counts as plagiarised when the best score reaches 0.65, and only
+   that share of its words counts toward the percentage — so a
+   partly-copied sentence gives partial credit, not all-or-nothing. */
+const STOPWORDS = new Set(
+  'the a an and or of to in is are was were be been being it its this that these those as at by for with on from'.split(' ')
+);
+
+function matchScore(sentence, resultText) {
   const needle = normalize(sentence);
   const haystack = normalize(resultText);
-  if (!needle || !haystack) return false;
-  if (haystack.includes(needle)) return true;
+  if (!needle || !haystack) return 0;
+  if (haystack.includes(needle)) return 1;
   const words = needle.split(' ');
   const runLength = Math.ceil(words.length * 0.8);
   for (let i = 0; i + runLength <= words.length; i++) {
-    if (haystack.includes(words.slice(i, i + runLength).join(' '))) return true;
+    if (haystack.includes(words.slice(i, i + runLength).join(' '))) return 1;
   }
-  return false;
+  const contentWords = [...new Set(words.filter((w) => w.length > 3 && !STOPWORDS.has(w)))];
+  if (!contentWords.length) return 0;
+  const haystackWords = new Set(haystack.split(' '));
+  const present = contentWords.filter((w) => haystackWords.has(w)).length;
+  return present / contentWords.length;
 }
 
 async function searchSentence(sentence, apiKey) {
@@ -93,24 +104,32 @@ export async function POST(request) {
   try {
     const sourcesByUrl = new Map();
     const matched = new Set();
+    let matchedWords = 0;
 
     for (const sentence of checkable) {
       const results = await searchSentence(sentence, apiKey);
+      let best = 0;
+      let bestResult = null;
       for (const result of results) {
-        if (resultMatches(sentence, `${result.title || ''} ${result.content || ''} ${result.raw_content || ''}`)) {
-          matched.add(sentence);
-          if (!sourcesByUrl.has(result.url)) {
-            sourcesByUrl.set(result.url, { title: result.title, url: result.url });
-          }
-          break;
+        const score = matchScore(
+          sentence,
+          `${result.title || ''} ${result.content || ''} ${result.raw_content || ''}`
+        );
+        if (score > best) {
+          best = score;
+          bestResult = result;
+        }
+      }
+      if (best >= 0.65 && bestResult) {
+        matched.add(sentence);
+        matchedWords += Math.round(wordCount(sentence) * best);
+        if (!sourcesByUrl.has(bestResult.url)) {
+          sourcesByUrl.set(bestResult.url, { title: bestResult.title, url: bestResult.url });
         }
       }
     }
 
     const totalWords = wordCount(text);
-    const matchedWords = checkable
-      .filter((s) => matched.has(s))
-      .reduce((sum, s) => sum + wordCount(s), 0);
     const percent = totalWords ? Math.round((matchedWords / totalWords) * 100) : 0;
 
     const checkedSentences = sentences.filter((s) => wordCount(s) >= 6).length;
