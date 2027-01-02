@@ -1,0 +1,1 @@
+{"dependencies":{"mammoth":"^1.9.0","next":"^15.1.0","pdf-parse":"^1.1.1","react":"^19.0.0","react-dom":"^19.0.0"},"devDependencies":{"@tailwindcss/postcss":"^4.0.0","tailwindcss":"^4.0.0"},"name":"plagiarism-humanizer","private":true,"scripts":{"build":"next build","dev":"next dev","start":"next start"},"version":"1.0.0"}

@@ -1,30 +1,32 @@
 # Plagiarism Checker & Humanizer
 
-**Two simple tools in your browser: check your text's plagiarism percentage, or humanize it.**
+A very simple web app with only 2 features:
 
-▶ **Live demo: https://azhruu.github.io/plagiarism-humanizer/**
+1. **Plagiarism** — paste or upload text (.txt, .docx, .pdf), press **Check**, and see a big plagiarism percentage, matched sentences highlighted, and source links. Each sentence is searched on the web (Brave Search API); the percentage is words in matched sentences ÷ total words. No fake or random results.
+2. **Humanizer** — paste or upload text, press **Humanize**, and copy the rewrite in a natural, simple human tone with the same meaning (LLM API).
 
-No account, no server, no uploads: your text never leaves your device.
+Dark, minimal, Cursor-style UI. One page, two tabs. No login, no dashboard, no history.
 
-![JavaScript](https://img.shields.io/badge/JavaScript-vanilla-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
-![License](https://img.shields.io/badge/license-MIT-blue?style=for-the-badge)
-
-## The two options
-
-1. **🔍 Plagiarism Check** — paste or upload your text (.txt / .md), paste the original source text, press **Check Plagiarism**, and see one big percentage showing how much of your wording matches the source, with the matching phrases listed.
-2. **✍️ Humanizer** — paste or upload your text, press **Humanize Text**, and copy the rewritten, natural-sounding result.
-
-## How the check works
-
-The percentage is measured against the source you paste in: the tool compares overlapping 5-word phrases between your text and the source and reports how much of your phrasing is shared. It is not a search against the whole web.
+Built with **Next.js + Tailwind CSS**.
 
 ## Run it
 
-Open `index.html` in any browser, or serve the folder:
-
 ```bash
-python3 -m http.server 8000   # http://localhost:8000
+npm install
+cp .env.example .env.local   # then fill in your API keys
+npm run dev                  # http://localhost:3000
 ```
+
+API keys needed in `.env.local`:
+
+- `OPENAI_API_KEY` — for the Humanizer (https://platform.openai.com/api-keys)
+- `BRAVE_SEARCH_API_KEY` — for plagiarism web search (https://api-dashboard.search.brave.com/)
+
+Without a key, that feature shows a clear error instead of fake results.
+
+## Deploy
+
+This app has API routes, so it needs a server — deploy it on Vercel (or any Node host) and add the same two environment variables there. It cannot run on GitHub Pages, which only serves static files.
 
 ## License
 
