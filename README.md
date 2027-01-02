@@ -9,6 +9,8 @@ Dark, minimal, Cursor-style UI. One page, two tabs. No login, no dashboard, no h
 
 Built with **Next.js + Tailwind CSS**.
 
+▶ **Live: https://plagiarism-humanizer-three.vercel.app/**
+
 ## Run it
 
 ```bash
