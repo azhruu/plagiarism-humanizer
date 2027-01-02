@@ -4,111 +4,66 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Plagiarism Checker &amp; Humanizer</title>
-<meta name="description" content="Check your text against a source for overlapping phrases and rewrite stiff, robotic writing into natural human text. Runs entirely in your browser.">
-<meta name="color-scheme" content="dark light">
+<meta name="description" content="Simple plagiarism checker and text humanizer. Upload or paste your text, check the plagiarism percentage, or humanize it. Runs entirely in your browser.">
 <link rel="stylesheet" href="style.css">
-<script>
-/* Apply the saved theme (or the system preference) before first
-   paint, so the page never flashes the wrong colours. */
-try {
-  var savedTheme = localStorage.getItem('ph-theme');
-  document.documentElement.dataset.theme =
-    savedTheme === 'light' || savedTheme === 'dark' ? savedTheme
-    : (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
-} catch (e) { document.documentElement.dataset.theme = 'dark'; }
-</script>
 </head>
 <body>
-<a class="skip-link" href="#main">Skip to the tool</a>
 <header>
   <h1>Plagiarism Checker <span>&amp; Humanizer</span></h1>
-  <p>Paste your text, check it against a source, then humanize stiff writing into natural text. Everything runs in your browser — nothing is uploaded.</p>
-  <button id="themeToggle" class="theme-toggle" type="button" aria-pressed="false">Switch to light theme</button>
+  <p>Two simple tools. Nothing is uploaded — everything runs in your browser.</p>
 </header>
 
-<main id="main" tabindex="-1">
-  <section class="panel">
-    <div class="panel-head">
-      <label for="inputText">Your text</label>
-      <span id="wordCount" class="muted">0 words · 0 characters (0 without spaces)</span>
+<main>
+  <div class="tabs" role="tablist">
+    <button id="tabCheck" class="tab active" type="button">🔍 Plagiarism Check</button>
+    <button id="tabHumanize" class="tab" type="button">✍️ Humanizer</button>
+  </div>
+
+  <!-- Option 1: Plagiarism check -->
+  <section id="panelCheck" class="panel">
+    <label for="checkText">Your text</label>
+    <textarea id="checkText" rows="8" placeholder="Paste your text here, or upload a file below…"></textarea>
+    <div class="row">
+      <button id="uploadCheckBtn" type="button">📁 Upload text file</button>
+      <input id="uploadCheckFile" type="file" accept=".txt,.md,.markdown,.text,text/plain,text/markdown" hidden>
+      <span id="checkStatus" class="muted" role="status" aria-live="polite"></span>
     </div>
-    <textarea id="inputText" rows="10" placeholder="Paste or write your text here… (or drop a .txt / .md file onto this box)"></textarea>
-    <div class="actions">
-      <span class="muted">Try a sample:</span>
-      <span id="sampleButtons" class="sample-buttons"></span>
-      <span id="sampleStatus" class="muted" role="status" aria-live="polite"></span>
-      <button id="importBtn" type="button">Import .txt / .md file</button>
-      <input id="importFile" type="file" accept=".txt,.md,.markdown,.text,text/plain,text/markdown" hidden>
-      <span id="importStatus" class="muted" role="status" aria-live="polite"></span>
+
+    <label for="sourceText">Original source text</label>
+    <textarea id="sourceText" rows="8" placeholder="Paste the original text you want to compare against…"></textarea>
+
+    <button id="checkBtn" class="primary" type="button">Check Plagiarism</button>
+
+    <div id="checkResult" class="result" hidden>
+      <div id="checkPercent" class="percent">0%</div>
+      <div class="percent-label">plagiarism</div>
+      <p id="checkVerdict"></p>
+      <div id="checkPhrases"></div>
     </div>
-    <div id="stats" class="stats" aria-label="Writing statistics"></div>
+    <p class="note">The percentage is how much of your wording matches the source text above. It compares against the source you paste — it is not a search of the whole web.</p>
   </section>
 
-  <section class="panel">
-    <div class="panel-head">
-      <h2 class="panel-title">Writing-pattern report</h2>
+  <!-- Option 2: Humanizer -->
+  <section id="panelHumanize" class="panel" hidden>
+    <label for="humanizeText">Your text</label>
+    <textarea id="humanizeText" rows="8" placeholder="Paste your text here, or upload a file below…"></textarea>
+    <div class="row">
+      <button id="uploadHumanizeBtn" type="button">📁 Upload text file</button>
+      <input id="uploadHumanizeFile" type="file" accept=".txt,.md,.markdown,.text,text/plain,text/markdown" hidden>
+      <span id="humanizeStatus" class="muted" role="status" aria-live="polite"></span>
     </div>
-    <div id="patterns" class="patterns"></div>
-  </section>
 
-  <section class="panel">
-    <div class="panel-head">
-      <h2 class="panel-title">Sources to compare against <span class="muted">(optional — add as many as you like, each gets its own score)</span></h2>
-    </div>
-    <div id="sourceList"></div>
-    <div class="actions">
-      <button id="addSourceBtn" type="button">+ Add another source</button>
-    </div>
-    <div class="tone-picker" role="radiogroup" aria-label="Humanizer tone">
-      <span class="muted">Tone:</span>
-      <label><input type="radio" name="tone" value="natural" checked> Natural</label>
-      <label><input type="radio" name="tone" value="formal"> Formal</label>
-      <label><input type="radio" name="tone" value="casual"> Casual</label>
-    </div>
-    <div class="tone-picker" role="radiogroup" aria-label="Rewrite strength">
-      <span class="muted">Strength:</span>
-      <label><input type="radio" name="strength" value="light"> Light</label>
-      <label><input type="radio" name="strength" value="medium" checked> Medium</label>
-      <label><input type="radio" name="strength" value="strong"> Strong</label>
-    </div>
-    <div class="actions">
-      <button id="checkBtn" class="primary">Check originality</button>
-      <button id="humanizeBtn" class="primary alt">Humanize text</button>
-    </div>
-    <div id="similarity" class="similarity" role="status" aria-live="polite"></div>
-    <div class="actions">
-      <button id="downloadReportMdBtn" type="button" disabled>Download report (.md)</button>
-      <button id="downloadReportTxtBtn" type="button" disabled>Download report (.txt)</button>
-      <button id="copySummaryBtn" type="button" disabled>Copy summary</button>
-      <span id="reportStatus" class="muted" role="status" aria-live="polite">Run a check first — the report exports that result.</span>
+    <button id="humanizeBtn" class="primary" type="button">Humanize Text</button>
+
+    <div id="humanizeResult" hidden>
+      <label for="humanizeOutput">Humanized text</label>
+      <textarea id="humanizeOutput" rows="8"></textarea>
+      <div class="row">
+        <button id="copyBtn" type="button">Copy result</button>
+        <span id="copyStatus" class="muted" role="status" aria-live="polite"></span>
+      </div>
     </div>
   </section>
-
-  <section class="panel" id="outputWrap" hidden>
-    <div class="panel-head">
-      <label for="outputText" id="outputLabel">Humanized result</label>
-      <span id="outputWordCount" class="muted">0 words · 0 characters (0 without spaces)</span>
-    </div>
-    <textarea id="outputText" rows="10"></textarea>
-    <div id="diffView" class="diff-view"></div>
-    <div class="actions">
-      <button id="copyBtn">Copy result</button>
-      <button id="downloadOutputBtn" type="button" disabled>Download result (.txt)</button>
-      <button id="useOutputBtn">Use as my text</button>
-      <span id="outputStatus" class="muted" role="status" aria-live="polite"></span>
-    </div>
-  </section>
-
-  <section class="panel">
-    <div class="panel-head">
-      <h2 class="panel-title">History <span class="muted">(saved in this browser only — restore any check or rewrite)</span></h2>
-      <button id="clearHistoryBtn" type="button">Clear history</button>
-    </div>
-    <div id="historyList"></div>
-    <p id="historyStatus" class="muted" role="status" aria-live="polite"></p>
-  </section>
-
-  <p class="note">How it works: originality is measured by overlapping 5-word phrases between your text and the sources you paste — add several and each gets its own score, with an overall score for wording matched by any of them — so it catches copied wording against material you provide. The humanizer swaps stiff formal wording, adds natural contractions and varies sentence rhythm — or pick a tone: formal expands contractions and lifts the register, casual relaxes the wording further. Strength controls how far the rewrite goes — light only smooths phrases and contractions, strong rewrites more wording and splits long sentences sooner — and a before–after diff under the result shows exactly what changed. After a check, download the originality report as Markdown or plain text, or copy a short summary — it records the date, overall and per-source scores, matched phrases and passages, and the method, and is generated locally like everything else. The sample buttons load ready-made texts (one overlapping its source, one stiff, one clean) so both tools can be tried instantly, and every check or humanize is kept in a history list stored only in this browser — restore one to get its text, sources and result back, or delete entries and clear the list whenever you like. Use the theme button at the top for a light theme — your choice is remembered in this browser, and until you pick one the tool follows your system setting.</p>
 </main>
 
 <footer>Built by <a href="https://github.com/azhruu">azhruu</a> · vanilla HTML/CSS/JS, zero dependencies</footer>

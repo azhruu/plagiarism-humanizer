@@ -1327,560 +1327,86 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = { words, countLabel, splitSentences, textStats, similarity, compareSources, highlightSegments, similarityVerdict, buildOriginalityReport, humanizedFilename, writingPatterns, humanize, restructureSentences, diffWords, SAMPLE_TEXTS, HISTORY_KEY, HISTORY_LIMIT, makeHistoryEntry, addHistoryEntry, parseHistory, TONES, STRENGTHS, THEME_KEY, resolveTheme, IMPORT_MAX_BYTES, validateImportFile };
 }
 
-/* ---------- Browser UI ---------- */
+/* ---------- Browser UI (simple: two options only) ---------- */
 if (typeof document !== 'undefined') {
   const $ = id => document.getElementById(id);
-  const input = $('inputText'), output = $('outputText');
 
-  /* Theme toggle: flips data-theme on <html> (the inline script in
-     index.html set the initial value before first paint), remembers
-     the choice, and keeps following the system setting only while
-     the user has not made an explicit choice. Storage failures are
-     ignored — the toggle still works for the session. */
-  const themeToggle = $('themeToggle');
-  const systemLight = window.matchMedia('(prefers-color-scheme: light)');
-  const storedTheme = () => {
-    try { return localStorage.getItem(THEME_KEY); } catch { return null; }
-  };
-  function applyTheme(theme) {
-    document.documentElement.dataset.theme = theme;
-    themeToggle.setAttribute('aria-pressed', String(theme === 'light'));
-    themeToggle.textContent = theme === 'light'
-      ? 'Switch to dark theme' : 'Switch to light theme';
+  /* Tabs: switch between the two tools. */
+  const tabCheck = $('tabCheck'), tabHumanize = $('tabHumanize');
+  const panelCheck = $('panelCheck'), panelHumanize = $('panelHumanize');
+  function show(check) {
+    tabCheck.classList.toggle('active', check);
+    tabHumanize.classList.toggle('active', !check);
+    panelCheck.hidden = !check;
+    panelHumanize.hidden = check;
   }
-  applyTheme(resolveTheme(storedTheme(), systemLight.matches));
-  themeToggle.addEventListener('click', () => {
-    const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
-    applyTheme(next);
-    try { localStorage.setItem(THEME_KEY, next); } catch { /* session-only */ }
-  });
-  systemLight.addEventListener?.('change', event => {
-    if (!storedTheme()) applyTheme(resolveTheme(null, event.matches));
-  });
+  tabCheck.addEventListener('click', () => show(true));
+  tabHumanize.addEventListener('click', () => show(false));
 
-
-  /* Source list: one entry to start, more added on demand. Each has
-     an editable name (shown beside its score) and a remove button;
-     the last remaining entry cannot be removed. Editing any source
-     makes a shown result stale, so it clears like editing your text. */
-  /* Snapshot of the last completed check, for the exportable report.
-     Editing your text or any source clears it along with the shown
-     result, so a downloaded report can never describe stale input. */
-  let lastCheck = null;
-  const reportButtons = () =>
-    [$('downloadReportMdBtn'), $('downloadReportTxtBtn'), $('copySummaryBtn')];
-  const clearResult = () => {
-    $('similarity').innerHTML = '';
-    lastCheck = null;
-    for (const btn of reportButtons()) btn.disabled = true;
-    $('reportStatus').textContent = 'Run a check first — the report exports that result.';
-  };
-  let sourceCount = 0;
-  function addSource(initial) {
-    sourceCount++;
-    const entry = document.createElement('div');
-    entry.className = 'source-entry';
-    const head = document.createElement('div');
-    head.className = 'source-head';
-    const name = document.createElement('input');
-    name.type = 'text';
-    name.className = 'source-name';
-    name.value = initial?.name || `Source ${sourceCount}`;
-    name.setAttribute('aria-label', 'Source name');
-    const remove = document.createElement('button');
-    remove.type = 'button';
-    remove.className = 'remove-source';
-    remove.textContent = 'Remove';
-    remove.addEventListener('click', () => {
-      if ($('sourceList').children.length <= 1) return;
-      entry.remove();
-      clearResult();
+  /* Upload a .txt / .md file into a textarea. */
+  function wireUpload(btnId, fileId, textId, statusId) {
+    const fileInput = $(fileId), status = $(statusId);
+    $(btnId).addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files[0];
+      fileInput.value = '';
+      if (!file) return;
+      const check = validateImportFile(file.name, file.type, file.size);
+      if (!check.ok) { status.textContent = check.error; return; }
+      $(textId).value = await file.text();
+      status.textContent = `Loaded ${file.name}`;
     });
-    head.append(name, remove);
-    const text = document.createElement('textarea');
-    text.className = 'source-text';
-    text.rows = 6;
-    text.value = initial?.text || '';
-    text.placeholder = 'Paste the original source text here to check for overlapping phrases…';
-    text.setAttribute('aria-label', 'Source text');
-    name.addEventListener('input', clearResult);
-    text.addEventListener('input', clearResult);
-    entry.append(head, text);
-    $('sourceList').appendChild(entry);
-    return text;
   }
-  const readSources = () => [...$('sourceList').children].map(entry => ({
-    name: entry.querySelector('.source-name').value,
-    text: entry.querySelector('.source-text').value,
-  }));
-  $('addSourceBtn').addEventListener('click', () => { addSource().focus(); clearResult(); });
-  addSource();
+  wireUpload('uploadCheckBtn', 'uploadCheckFile', 'checkText', 'checkStatus');
+  wireUpload('uploadHumanizeBtn', 'uploadHumanizeFile', 'humanizeText', 'humanizeStatus');
 
-  /* Replace the whole source list (sample load / history restore).
-     Always leaves at least one entry, matching the remove rule. */
-  function setSources(sources) {
-    $('sourceList').textContent = '';
-    sourceCount = 0;
-    if (!sources?.length) { addSource(); return; }
-    for (const source of sources) addSource(source);
-  }
-
-  /* History lives only in this browser's localStorage. Storage can
-     be unavailable (private mode, file:// quirks), so every access
-     is guarded and the tool keeps working without it. */
-  const loadHistory = () => {
-    try { return parseHistory(localStorage.getItem(HISTORY_KEY)); }
-    catch { return []; }
-  };
-  let history = loadHistory();
-  const saveHistory = () => {
-    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); }
-    catch { /* storage full or blocked: history just won't persist */ }
-  };
-
-  function renderHistory() {
-    const box = $('historyList');
-    box.textContent = '';
-    $('clearHistoryBtn').disabled = !history.length;
-    if (!history.length) {
-      const empty = document.createElement('p');
-      empty.className = 'muted';
-      empty.textContent = 'No history yet — run a check or humanize some text and it will be saved here, in this browser only.';
-      box.appendChild(empty);
-      return;
-    }
-    for (const entry of history) {
-      const row = document.createElement('div');
-      row.className = 'history-entry';
-      const meta = document.createElement('div');
-      meta.className = 'history-meta';
-      const when = entry.at ? new Date(entry.at) : null;
-      const whenText = when && !Number.isNaN(when.getTime())
-        ? when.toLocaleString() : 'earlier';
-      const detail = entry.kind === 'check'
-        ? `Originality check · ${entry.percent ?? '—'}% overall · ${whenText}`
-        : `Humanized (${entry.tone || 'natural'}, ${entry.strength || 'medium'}) · ${whenText}`;
-      const title = document.createElement('strong');
-      title.textContent = detail;
-      const preview = document.createElement('span');
-      preview.className = 'muted';
-      preview.textContent = entry.preview;
-      meta.append(title, preview);
-      const restore = document.createElement('button');
-      restore.type = 'button';
-      restore.textContent = 'Restore';
-      restore.addEventListener('click', () => restoreEntry(entry));
-      const remove = document.createElement('button');
-      remove.type = 'button';
-      remove.textContent = 'Delete';
-      remove.addEventListener('click', () => {
-        history = history.filter(e => e !== entry);
-        saveHistory();
-        renderHistory();
-      });
-      row.append(meta, restore, remove);
-      box.appendChild(row);
-    }
-  }
-
-  function recordHistory(kind, data) {
-    if (!data.text?.trim()) return;
-    history = addHistoryEntry(history, makeHistoryEntry(kind, data));
-    saveHistory();
-    renderHistory();
-  }
-
-  function restoreEntry(entry) {
-    input.value = entry.text;
-    setSources(entry.sources);
-    for (const [name, value] of [['tone', entry.tone], ['strength', entry.strength]]) {
-      if (!value) continue;
-      const radio = document.querySelector(`input[name="${name}"][value="${value}"]`);
-      if (radio) radio.checked = true;
-    }
-    if (entry.kind === 'humanize' && entry.output) {
-      output.value = entry.output;
-      $('outputLabel').textContent =
-        `Humanized result (${entry.tone || 'natural'}, ${entry.strength || 'medium'})`;
-      $('outputWrap').hidden = false;
-      renderDiff(entry.text, entry.output);
-    } else {
-      $('outputWrap').hidden = true;
-    }
-    renderStats();
-    clearResult();
-    $('historyStatus').textContent = entry.kind === 'check'
-      ? 'Restored — run the check again to see its scores.'
-      : 'Restored your text and its humanized result.';
-    input.focus();
-  }
-
-  $('clearHistoryBtn').addEventListener('click', () => {
-    history = [];
-    saveHistory();
-    renderHistory();
-    $('historyStatus').textContent = 'History cleared.';
-  });
-
-  /* Sample texts: one click loads the text (and its source, when it
-     has one) so the check and humanizer can be tried instantly. */
-  function loadSample(sample) {
-    input.value = sample.text;
-    setSources(sample.sources);
-    $('outputWrap').hidden = true;
-    renderStats();
-    clearResult();
-    $('sampleStatus').textContent = sample.hint;
-    input.focus();
-  }
-  for (const sample of SAMPLE_TEXTS) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.textContent = sample.title;
-    btn.addEventListener('click', () => loadSample(sample));
-    $('sampleButtons').appendChild(btn);
-  }
-  renderHistory();
-
-  function renderStats() {
-    const s = textStats(input.value);
-    const cards = [
-      ['Words', s.words], ['Sentences', s.sentences],
-      ['Avg sentence', s.avgSentenceLength + ' words'],
-      ['Rhythm spread', s.sentenceLengthSpread],
-      ['Unique words', s.uniqueWordRatio + '%'],
-      ['Readability', s.flesch + ' / 100'],
-      ['Longest sentence', s.longestSentence + ' words'],
-      ['Reading time', s.readingMinutes + ' min'],
-    ];
-    $('stats').innerHTML = cards.map(([label, value]) =>
-      `<div class="card"><span class="value">${value}</span><span class="label">${label}</span></div>`).join('');
-    $('wordCount').textContent = countLabel(input.value);
-    renderPatterns();
-  }
-
-  /* Built with textContent throughout: starter words and example
-     sentences come from the writer's own text and must never become
-     live markup. */
-  function renderPatterns() {
-    const box = $('patterns');
-    box.textContent = '';
-    const report = writingPatterns(input.value);
-    if (!report.sentences) {
-      const empty = document.createElement('p');
-      empty.className = 'muted';
-      empty.textContent = 'Start writing above and this report will flag repeated sentence starters, transition-word density, passive-voice hints and overused words.';
-      box.appendChild(empty);
-      return;
-    }
-    const section = (title, lines) => {
-      const h = document.createElement('h3');
-      h.textContent = title;
-      box.appendChild(h);
-      const ul = document.createElement('ul');
-      ul.className = 'pattern-list';
-      for (const line of lines) {
-        const li = document.createElement('li');
-        li.textContent = line;
-        ul.appendChild(li);
-      }
-      box.appendChild(ul);
-    };
-    section('Repeated sentence starters', report.repeatedStarters.length
-      ? report.repeatedStarters.map(s => `“${s.word}” opens ${s.count} of ${report.sentences} sentences (${s.share}%)`)
-      : ['No starter repeats — openers are varied.']);
-    section('Transition words', [
-      `${report.transitions.total} found (${report.transitions.per100Words} per 100 words)` +
-        (report.transitions.top.length
-          ? ': ' + report.transitions.top.map(t => `${t.phrase} ×${t.count}`).join(', ')
-          : ''),
-    ]);
-    section('Passive-voice hints', report.passive.count
-      ? [`${report.passive.count} of ${report.sentences} sentences (${report.passive.share}%) look passive, e.g. “${report.passive.examples[0].phrase}” in: ${report.passive.examples[0].sentence}`]
-      : ['No passive constructions spotted.']);
-    section('Overused words', report.overusedWords.length
-      ? report.overusedWords.map(w => `\u201c${w.word}\u201d \u00d7${w.count} (${w.share}% of all words)`)
-      : ['No content word repeats three or more times.']);
-    if (report.hints.length) section('Worth fixing', report.hints);
-  }
-
+  /* Option 1: plagiarism check — one big percentage. */
   $('checkBtn').addEventListener('click', () => {
-    const sources = readSources();
-    const result = compareSources(input.value, sources);
-    const verdict = similarityVerdict(result.percent);
-    // Only a check that actually scored sources can be exported;
-    // a "paste a source / more text" note leaves the buttons off.
-    lastCheck = result.sources.length
-      ? { text: input.value, result, date: new Date() }
-      : null;
-    for (const btn of reportButtons()) btn.disabled = !lastCheck;
-    $('reportStatus').textContent = lastCheck
-      ? 'Report ready — download it or copy the summary.'
-      : 'Run a check first — the report exports that result.';
-    if (lastCheck) {
-      recordHistory('check', { text: input.value, sources, percent: result.percent });
+    const result = similarity($('checkText').value, $('sourceText').value);
+    const box = $('checkResult'), percent = $('checkPercent');
+    box.hidden = false;
+    if (result.note) {
+      percent.textContent = '—';
+      percent.className = 'percent';
+      $('checkVerdict').textContent = result.note;
+      $('checkPhrases').replaceChildren();
+      return;
     }
-    const box = $('similarity');
-    box.textContent = '';
-    const meter = document.createElement('div');
-    meter.className = 'meter';
-    const fill = document.createElement('div');
-    fill.className = 'fill';
-    fill.style.width = result.percent + '%';
-    meter.appendChild(fill);
-    const summary = document.createElement('p');
-    const strong = document.createElement('strong');
-    strong.textContent = `${result.percent}% overall similarity`;
-    summary.append(strong, document.createTextNode(
-      ` across ${result.sources.length} source${result.sources.length === 1 ? '' : 's'}. ${result.note || verdict}`));
-    box.append(meter, summary);
-    // One score card per source: its own meter, percentage and the
-    // phrases it shares with your text. Names and phrases go in via
-    // textContent, so pasted markup can never become live HTML.
-    for (const s of result.sources) {
-      const card = document.createElement('div');
-      card.className = 'source-score';
-      const heading = document.createElement('h3');
-      heading.textContent = `${s.name} — ${s.percent}% similarity (${s.sourceWords} words)`;
-      const sMeter = document.createElement('div');
-      sMeter.className = 'meter';
-      const sFill = document.createElement('div');
-      sFill.className = 'fill';
-      sFill.style.width = s.percent + '%';
-      sMeter.appendChild(sFill);
-      card.append(heading, sMeter);
-      if (s.note) {
-        const note = document.createElement('p');
-        note.className = 'muted';
-        note.textContent = s.note;
-        card.appendChild(note);
-      } else if (s.matchedPhrases.length) {
-        const ul = document.createElement('ul');
-        for (const phrase of s.matchedPhrases) {
-          const li = document.createElement('li');
-          li.textContent = `“${phrase}…”`;
-          ul.appendChild(li);
-        }
-        card.appendChild(ul);
-      } else {
-        const none = document.createElement('p');
-        none.className = 'muted';
-        none.textContent = 'No matching phrases with this source.';
-        card.appendChild(none);
+    percent.textContent = `${result.percent}%`;
+    percent.className = 'percent ' + (result.percent < 15 ? 'low' : result.percent < 40 ? 'mid' : 'high');
+    $('checkVerdict').textContent = similarityVerdict(result.percent);
+    const phrases = $('checkPhrases');
+    phrases.replaceChildren();
+    if (result.matchedPhrases.length) {
+      const heading = document.createElement('p');
+      heading.textContent = 'Matching phrases:';
+      const list = document.createElement('ul');
+      for (const phrase of result.matchedPhrases) {
+        const item = document.createElement('li');
+        item.textContent = phrase;
+        list.append(item);
       }
-      box.appendChild(card);
-    }
-    if (result.matchedRanges.length) {
-      const label = document.createElement('p');
-      label.className = 'highlight-label';
-      label.textContent = 'Your text with the matched passages highlighted:';
-      const preview = document.createElement('div');
-      preview.className = 'highlight-preview';
-      for (const segment of highlightSegments(input.value, sources)) {
-        if (segment.matched) {
-          const mark = document.createElement('mark');
-          mark.textContent = segment.text;
-          preview.appendChild(mark);
-        } else {
-          preview.appendChild(document.createTextNode(segment.text));
-        }
-      }
-      box.append(label, preview);
+      phrases.append(heading, list);
     }
   });
 
-  /* Export the snapshot from the last check. The report is built at
-     click time from that snapshot, so its date is the check's date
-     and its scores are exactly the ones on screen. */
-  function downloadReport(format) {
-    if (!lastCheck) return;
-    const report = buildOriginalityReport(lastCheck.text, lastCheck.result, lastCheck.date);
-    const isMarkdown = format === 'md';
-    const blob = new Blob([isMarkdown ? report.markdown : report.text],
-      { type: isMarkdown ? 'text/markdown' : 'text/plain' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${report.filenameBase}.${format}`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    $('reportStatus').textContent = `Downloaded ${link.download}.`;
-  }
-  $('downloadReportMdBtn').addEventListener('click', () => downloadReport('md'));
-  $('downloadReportTxtBtn').addEventListener('click', () => downloadReport('txt'));
-
-  /* Clipboard with a fallback for contexts where the async Clipboard
-     API is unavailable (e.g. a plain file:// page): a temporary
-     textarea plus execCommand, reporting honestly if both fail. */
-  async function copyText(text) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      const helper = document.createElement('textarea');
-      helper.value = text;
-      helper.style.position = 'fixed';
-      helper.style.opacity = '0';
-      document.body.appendChild(helper);
-      helper.select();
-      let copied = false;
-      try { copied = document.execCommand('copy'); } catch { copied = false; }
-      helper.remove();
-      return copied;
-    }
-  }
-
-  $('copySummaryBtn').addEventListener('click', async () => {
-    if (!lastCheck) return;
-    const { summary } = buildOriginalityReport(lastCheck.text, lastCheck.result, lastCheck.date);
-    $('reportStatus').textContent = await copyText(summary)
-      ? 'Summary copied ✓'
-      : 'Copy failed in this browser — download the report instead.';
+  /* Option 2: humanizer — text in, humanized text out. */
+  $('humanizeBtn').addEventListener('click', () => {
+    const text = $('humanizeText').value.trim();
+    if (!text) { $('humanizeStatus').textContent = 'Paste or upload some text first.'; return; }
+    $('humanizeStatus').textContent = '';
+    $('humanizeOutput').value = humanize(text);
+    $('humanizeResult').hidden = false;
+    $('copyStatus').textContent = '';
   });
-
-  const selectedTone = () =>
-    document.querySelector('input[name="tone"]:checked')?.value || 'natural';
-  const selectedStrength = () =>
-    document.querySelector('input[name="strength"]:checked')?.value || 'medium';
-
-  /* Before/after diff, built with textContent so the writer's text
-     can never become live markup. */
-  function renderDiff(before, after) {
-    const box = $('diffView');
-    box.textContent = '';
-    const runs = diffWords(before, after);
-    const changed = runs.filter(r => r.type !== 'same');
-    const summary = document.createElement('p');
-    summary.className = 'muted';
-    summary.textContent = changed.length
-      ? 'What changed — removed wording is struck through, new wording is highlighted:'
-      : 'No changes at this strength — try medium or strong.';
-    box.appendChild(summary);
-    if (!changed.length) return;
-    const view = document.createElement('div');
-    view.className = 'diff-preview';
-    for (const run of runs) {
-      if (run.type === 'same') {
-        view.appendChild(document.createTextNode(run.text));
-      } else {
-        const el = document.createElement(run.type === 'removed' ? 'del' : 'ins');
-        el.textContent = run.text;
-        view.appendChild(el);
-      }
-    }
-    box.appendChild(view);
-  }
-
-  /* Only an explicit Humanize click is recorded; the tone/strength
-     re-runs below pass record=false so comparing registers does not
-     fill the history with near-duplicates. */
-  function renderOutputCount() {
-    const count = words(output.value).length;
-    $('outputWordCount').textContent = countLabel(output.value);
-    $('downloadOutputBtn').disabled = count === 0;
-  }
-
-  function runHumanize(record = true) {
-    const tone = selectedTone(), strength = selectedStrength();
-    output.value = humanize(input.value, tone, strength);
-    $('outputLabel').textContent = `Humanized result (${tone}, ${strength})`;
-    $('outputStatus').textContent = '';
-    renderOutputCount();
-    $('outputWrap').hidden = false;
-    renderDiff(input.value, output.value);
-    if (record) {
-      recordHistory('humanize', {
-        text: input.value, sources: readSources(),
-        output: output.value, tone, strength,
-      });
-    }
-  }
-
-  $('humanizeBtn').addEventListener('click', () => runHumanize());
-
-  // Switching tone or strength after a result is on screen re-runs it,
-  // so the registers and strengths can be compared without re-clicking.
-  for (const radio of document.querySelectorAll('input[name="tone"], input[name="strength"]')) {
-    radio.addEventListener('change', () => {
-      if (!$('outputWrap').hidden) runHumanize(false);
-    });
-  }
 
   $('copyBtn').addEventListener('click', async () => {
-    $('copyBtn').textContent = await copyText(output.value) ? 'Copied ✓' : 'Copy failed';
-    setTimeout(() => { $('copyBtn').textContent = 'Copy result'; }, 1500);
-  });
-
-  /* Download the result exactly as shown (including any manual
-     edits in the output box) as a plain-text file, generated
-     locally like the originality report. */
-  $('downloadOutputBtn').addEventListener('click', () => {
-    if (!words(output.value).length) return;
-    const filename = humanizedFilename(selectedTone(), selectedStrength());
-    const blob = new Blob([output.value], { type: 'text/plain' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    $('outputStatus').textContent = `Downloaded ${filename}.`;
-  });
-
-  // Manual edits to the result keep its word count (and the
-  // download button's enabled state) honest.
-  output.addEventListener('input', () => {
-    renderOutputCount();
-    $('outputStatus').textContent = '';
-  });
-
-  $('useOutputBtn').addEventListener('click', () => {
-    input.value = output.value;
-    renderStats();
-    clearResult();
-  });
-
-  // A highlight preview describes the exact text that was checked;
-  // editing your text (or any source, handled in addSource) makes it
-  // stale, so clear the old result.
-
-  /* Import a draft from a local file (button or drag-and-drop onto
-     the editor). The file is read in the browser only — nothing is
-     uploaded — and a fresh import clears any stale result, like
-     editing the text by hand does. */
-  async function importFile(file) {
-    const status = $('importStatus');
-    if (!file) return;
-    const check = validateImportFile(file.name, file.type, file.size);
-    if (!check.ok) { status.textContent = check.error; return; }
     try {
-      const text = (await file.text()).replace(/^\uFEFF/, '');
-      if (!text.trim()) { status.textContent = 'That file has no text in it.'; return; }
-      input.value = text;
-      $('outputWrap').hidden = true;
-      renderStats();
-      clearResult();
-      status.textContent = `Imported ${file.name} (${countLabel(text).split(' \u00b7 ')[0]}) \u2014 read locally, nothing uploaded.`;
-      input.focus();
+      await navigator.clipboard.writeText($('humanizeOutput').value);
+      $('copyStatus').textContent = 'Copied!';
     } catch {
-      status.textContent = 'That file could not be read \u2014 try pasting the text instead.';
+      $('humanizeOutput').select();
+      $('copyStatus').textContent = 'Select the text and copy it manually.';
     }
-  }
-  $('importBtn').addEventListener('click', () => $('importFile').click());
-  $('importFile').addEventListener('change', event => {
-    importFile(event.target.files[0]);
-    event.target.value = '';
   });
-  input.addEventListener('dragover', event => event.preventDefault());
-  input.addEventListener('drop', event => {
-    const file = event.dataTransfer?.files?.[0];
-    if (file) { event.preventDefault(); importFile(file); }
-  });
-
-  input.addEventListener('input', () => { renderStats(); clearResult(); });
-  renderStats();
 }
