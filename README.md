@@ -2,6 +2,8 @@
 
 **Check your writing against a source and turn stiff, robotic text into natural human writing — entirely in your browser.**
 
+▶ **Live demo: https://azhruu.github.io/plagiarism-humanizer/**
+
 No account, no server, no uploads: your text never leaves your device.
 
 ![JavaScript](https://img.shields.io/badge/JavaScript-vanilla-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
