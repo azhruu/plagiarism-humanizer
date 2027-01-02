@@ -21,7 +21,7 @@ export async function POST(request) {
   // (429) on the free tier, fall back to the next.
   const models = process.env.GEMINI_MODEL
     ? [process.env.GEMINI_MODEL]
-    : ['gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+    : ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-2.5-flash-lite'];
   let res;
   try {
     for (const model of models) {
