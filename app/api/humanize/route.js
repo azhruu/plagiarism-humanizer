@@ -17,42 +17,47 @@ export async function POST(request) {
     return NextResponse.json({ error: 'Please paste some text first.' }, { status: 400 });
   }
 
-  const model = process.env.GEMINI_MODEL || 'gemini-flash-latest';
+  // Try models in order: if one is overloaded (503) or rate-limited
+  // (429) on the free tier, fall back to the next.
+  const models = process.env.GEMINI_MODEL
+    ? [process.env.GEMINI_MODEL]
+    : ['gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+  let res;
   try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey,
-        },
-        body: JSON.stringify({
-          systemInstruction: {
-            parts: [
-              {
-                text:
-                  'Rewrite the user\'s text in a natural, simple human tone. ' +
-                  'Keep the exact same meaning, facts and paragraph structure. ' +
-                  'Use plain everyday words, natural contractions and varied sentence lengths. ' +
-                  'Reply with only the rewritten text, nothing else.',
-              },
-            ],
+    for (const model of models) {
+      res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey,
           },
-          contents: [{ parts: [{ text }] }],
-        }),
-      }
-    );
-
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [
+                {
+                  text:
+                    'Rewrite the user\'s text in a natural, simple human tone. ' +
+                    'Keep the exact same meaning, facts and paragraph structure. ' +
+                    'Use plain everyday words, natural contractions and varied sentence lengths. ' +
+                    'Reply with only the rewritten text, nothing else.',
+                },
+              ],
+            },
+            contents: [{ parts: [{ text }] }],
+          }),
+        }
+      );
+      if (res.ok || (res.status !== 503 && res.status !== 429)) break;
+    }
     if (!res.ok) {
-      const detail = await res.text().catch(() => '');
       throw new Error(
-        res.status === 429
-          ? 'Gemini free-tier limit reached for now. Please wait a bit and try again.'
-          : `Gemini API error (${res.status}). Check your GEMINI_API_KEY. ${detail.slice(0, 200)}`
+        res.status === 503 || res.status === 429
+          ? 'Gemini is busy right now (free tier). Please wait a minute and try again.'
+          : `Gemini API error (${res.status}). Check your GEMINI_API_KEY.`
       );
     }
-
     const data = await res.json();
     const rewritten = data.candidates?.[0]?.content?.parts
       ?.map((part) => part.text || '')
