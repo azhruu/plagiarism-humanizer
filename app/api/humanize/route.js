@@ -25,10 +25,12 @@ export async function POST(request) {
   let res;
   try {
     for (const model of models) {
-      res = await fetch(
+      try {
+        res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
         {
           method: 'POST',
+          signal: AbortSignal.timeout(20000),
           headers: {
             'Content-Type': 'application/json',
             'x-goog-api-key': apiKey,
@@ -49,7 +51,13 @@ export async function POST(request) {
           }),
         }
       );
-      if (res.ok || (res.status !== 503 && res.status !== 429)) break;
+        if (res.ok || (res.status !== 503 && res.status !== 429)) break;
+      } catch {
+        res = null; // timed out or network error: try the next model
+      }
+    }
+    if (!res) {
+      throw new Error('Gemini is busy right now (free tier). Please wait a minute and try again.');
     }
     if (!res.ok) {
       throw new Error(
