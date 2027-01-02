@@ -402,7 +402,28 @@ function writingPatterns(text) {
     examples: passiveExamples,
   };
 
+  /* Overused content words: the same meaningful word (stopwords and
+     short words excluded) turning up again and again flattens the
+     writing even when sentence openers vary. */
+  const wordCounts = new Map();
+  for (const word of ws) {
+    if (word.length < 4 || STOPWORDS.has(word)) continue;
+    wordCounts.set(word, (wordCounts.get(word) || 0) + 1);
+  }
+  const overusedWords = [...wordCounts.entries()]
+    .filter(([, count]) => count >= 3)
+    .map(([word, count]) => ({
+      word, count,
+      share: ws.length ? Math.round(count / ws.length * 1000) / 10 : 0,
+    }))
+    .sort((a, b) => b.count - a.count || a.word.localeCompare(b.word))
+    .slice(0, 5);
+
   const hints = [];
+  const topWord = overusedWords[0];
+  if (topWord && topWord.count >= 4 && topWord.share > 2) {
+    hints.push(`\u201c${topWord.word}\u201d appears ${topWord.count} times (${topWord.share}% of all words) \u2014 a synonym or pronoun would lighten it.`);
+  }
   const topStarter = repeatedStarters[0];
   if (topStarter && topStarter.count >= 3 && topStarter.share >= 25) {
     hints.push(`${topStarter.share}% of sentences start with “${topStarter.word}” — vary some openers.`);
@@ -416,7 +437,7 @@ function writingPatterns(text) {
     hints.push(`${passive.share}% of sentences look passive — try naming who does the action.`);
   }
 
-  return { sentences: sentences.length, repeatedStarters, transitions, passive, hints };
+  return { sentences: sentences.length, repeatedStarters, transitions, passive, overusedWords, hints };
 }
 
 const PHRASE_SWAPS = [
@@ -1548,7 +1569,7 @@ if (typeof document !== 'undefined') {
     if (!report.sentences) {
       const empty = document.createElement('p');
       empty.className = 'muted';
-      empty.textContent = 'Start writing above and this report will flag repeated sentence starters, transition-word density and passive-voice hints.';
+      empty.textContent = 'Start writing above and this report will flag repeated sentence starters, transition-word density, passive-voice hints and overused words.';
       box.appendChild(empty);
       return;
     }
@@ -1577,6 +1598,9 @@ if (typeof document !== 'undefined') {
     section('Passive-voice hints', report.passive.count
       ? [`${report.passive.count} of ${report.sentences} sentences (${report.passive.share}%) look passive, e.g. “${report.passive.examples[0].phrase}” in: ${report.passive.examples[0].sentence}`]
       : ['No passive constructions spotted.']);
+    section('Overused words', report.overusedWords.length
+      ? report.overusedWords.map(w => `\u201c${w.word}\u201d \u00d7${w.count} (${w.share}% of all words)`)
+      : ['No content word repeats three or more times.']);
     if (report.hints.length) section('Worth fixing', report.hints);
   }
 
