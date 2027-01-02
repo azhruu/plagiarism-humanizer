@@ -2,8 +2,8 @@
 
 A very simple web app with only 2 features:
 
-1. **Plagiarism** — paste or upload text (.txt, .docx, .pdf), press **Check**, and see a big plagiarism percentage, matched sentences highlighted, and source links. Each sentence is searched on the web (Brave Search API); the percentage is words in matched sentences ÷ total words. No fake or random results.
-2. **Humanizer** — paste or upload text, press **Humanize**, and copy the rewrite in a natural, simple human tone with the same meaning (LLM API).
+1. **Plagiarism** — paste or upload text (.txt, .docx, .pdf), press **Check**, and see a big plagiarism percentage, matched sentences highlighted, and source links. Each sentence is searched on the web (Tavily API, free plan); the percentage is words in matched sentences ÷ total words. No fake or random results.
+2. **Humanizer** — paste or upload text, press **Humanize**, and copy the rewrite in a natural, simple human tone with the same meaning (Google Gemini, free tier).
 
 Dark, minimal, Cursor-style UI. One page, two tabs. No login, no dashboard, no history.
 
@@ -21,8 +21,8 @@ npm run dev                  # http://localhost:3000
 
 API keys needed in `.env.local`:
 
-- `OPENAI_API_KEY` — for the Humanizer (https://platform.openai.com/api-keys)
-- `BRAVE_SEARCH_API_KEY` — for plagiarism web search (https://api-dashboard.search.brave.com/)
+- `GEMINI_API_KEY` — for the Humanizer, free from Google AI Studio (https://aistudio.google.com/app/apikey), no card needed
+- `TAVILY_API_KEY` — for plagiarism web search, free plan with 1,000 credits/month from https://app.tavily.com/, no card needed
 
 Without a key, that feature shows a clear error instead of fake results.
 

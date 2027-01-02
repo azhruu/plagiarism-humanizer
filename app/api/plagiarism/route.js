@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 
 /* Plagiarism check:
    1. Split the text into sentences.
-   2. Search each sentence (exact phrase) on the web via Brave Search.
+   2. Search each sentence (exact phrase) on the web via Tavily (free tier).
    3. A sentence is "matched" when a result actually contains its wording.
    4. Percentage = words in matched sentences / total words.
    No fake or random results: without a search API key this returns an error. */
@@ -42,21 +42,35 @@ function resultMatches(sentence, resultText) {
 }
 
 async function searchSentence(sentence, apiKey) {
-  const query = `"${sentence.replace(/"/g, '')}"`;
-  const url = `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query)}&count=5`;
-  const res = await fetch(url, {
-    headers: { Accept: 'application/json', 'X-Subscription-Token': apiKey },
+  const res = await fetch('https://api.tavily.com/search', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      query: `"${sentence.replace(/"/g, '')}"`,
+      search_depth: 'basic',
+      max_results: 5,
+      include_answer: false,
+    }),
   });
-  if (!res.ok) throw new Error(`Search API error (${res.status}). Check your BRAVE_SEARCH_API_KEY.`);
+  if (!res.ok) {
+    throw new Error(
+      res.status === 429
+        ? 'Tavily free credits are used up for this month. They reset on the 1st.'
+        : `Search API error (${res.status}). Check your TAVILY_API_KEY.`
+    );
+  }
   const data = await res.json();
-  return data.web?.results || [];
+  return data.results || [];
 }
 
 export async function POST(request) {
-  const apiKey = process.env.BRAVE_SEARCH_API_KEY;
+  const apiKey = process.env.TAVILY_API_KEY;
   if (!apiKey) {
     return NextResponse.json(
-      { error: 'BRAVE_SEARCH_API_KEY is not set. Add it to .env.local (see .env.example).' },
+      { error: 'TAVILY_API_KEY is not set. Add it to .env.local (see .env.example).' },
       { status: 500 }
     );
   }
@@ -82,7 +96,7 @@ export async function POST(request) {
     for (const sentence of checkable) {
       const results = await searchSentence(sentence, apiKey);
       for (const result of results) {
-        if (resultMatches(sentence, `${result.title || ''} ${result.description || ''}`)) {
+        if (resultMatches(sentence, `${result.title || ''} ${result.content || ''}`)) {
           matched.add(sentence);
           if (!sourcesByUrl.has(result.url)) {
             sourcesByUrl.set(result.url, { title: result.title, url: result.url });
