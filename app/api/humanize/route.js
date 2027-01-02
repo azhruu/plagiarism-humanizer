@@ -51,7 +51,7 @@ export async function POST(request) {
           }),
         }
       );
-        if (res.ok || (res.status !== 503 && res.status !== 429)) break;
+        if (res.ok || (res.status !== 503 && res.status !== 429 && res.status !== 404)) break;
       } catch {
         res = null; // timed out or network error: try the next model
       }
