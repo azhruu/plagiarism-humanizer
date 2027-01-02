@@ -1,5 +1,11 @@
 # Roadmap
 
+> **Keep it simple (2 Jan 2027):** the site has exactly two options —
+> Plagiarism Check (upload/paste text + source, one big %) and Humanizer
+> (upload/paste text, humanized result). Do not add extra panels, options,
+> settings, stats, history or reports to the interface. Improvements go
+> into the checking/rewriting quality behind those two options only.
+
 ## Foundation
 
 - [x] Originality check against a pasted source (5-word phrase overlap, similarity %, matched phrases listed)
