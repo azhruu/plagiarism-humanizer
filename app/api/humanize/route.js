@@ -60,10 +60,11 @@ export async function POST(request) {
       throw new Error('Gemini is busy right now (free tier). Please wait a minute and try again.');
     }
     if (!res.ok) {
+      const detail = await res.text().catch(() => '');
       throw new Error(
         res.status === 503 || res.status === 429
           ? 'Gemini is busy right now (free tier). Please wait a minute and try again.'
-          : `Gemini API error (${res.status}). Check your GEMINI_API_KEY.`
+          : `Gemini API error (${res.status}). ${detail.slice(0, 300)}`
       );
     }
     const data = await res.json();
