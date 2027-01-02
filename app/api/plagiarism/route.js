@@ -47,9 +47,32 @@ function matchScore(sentence, resultText) {
   }
   const contentWords = [...new Set(words.filter((w) => w.length > 3 && !STOPWORDS.has(w)))];
   if (!contentWords.length) return 0;
-  const haystackWords = new Set(haystack.split(' '));
-  const present = contentWords.filter((w) => haystackWords.has(w)).length;
-  return present / contentWords.length;
+  // The words must appear close together in the result (one passage),
+  // not scattered across a whole page — otherwise any long page
+  // containing common words would look like a match.
+  const wanted = new Set(contentWords);
+  const haystackWords = haystack.split(' ');
+  const windowSize = Math.max(40, words.length * 3);
+  const counts = new Map();
+  let distinct = 0;
+  let best = 0;
+  for (let i = 0; i < haystackWords.length; i++) {
+    const word = haystackWords[i];
+    if (wanted.has(word)) {
+      if (!counts.get(word)) distinct++;
+      counts.set(word, (counts.get(word) || 0) + 1);
+    }
+    if (i >= windowSize) {
+      const leaving = haystackWords[i - windowSize];
+      if (wanted.has(leaving)) {
+        counts.set(leaving, counts.get(leaving) - 1);
+        if (!counts.get(leaving)) distinct--;
+      }
+    }
+    if (distinct > best) best = distinct;
+    if (best === contentWords.length) break;
+  }
+  return best / contentWords.length;
 }
 
 async function searchSentence(sentence, apiKey) {
