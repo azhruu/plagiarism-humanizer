@@ -49,7 +49,7 @@ async function searchSentence(sentence, apiKey) {
       Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
-      query: `"${sentence.replace(/"/g, '')}"`,
+      query: sentence,
       search_depth: 'advanced',
       max_results: 10,
       include_answer: false,
