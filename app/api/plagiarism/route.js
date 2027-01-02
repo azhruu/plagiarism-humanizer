@@ -50,9 +50,10 @@ async function searchSentence(sentence, apiKey) {
     },
     body: JSON.stringify({
       query: `"${sentence.replace(/"/g, '')}"`,
-      search_depth: 'basic',
-      max_results: 5,
+      search_depth: 'advanced',
+      max_results: 10,
       include_answer: false,
+      include_raw_content: true,
     }),
   });
   if (!res.ok) {
@@ -96,7 +97,7 @@ export async function POST(request) {
     for (const sentence of checkable) {
       const results = await searchSentence(sentence, apiKey);
       for (const result of results) {
-        if (resultMatches(sentence, `${result.title || ''} ${result.content || ''}`)) {
+        if (resultMatches(sentence, `${result.title || ''} ${result.content || ''} ${result.raw_content || ''}`)) {
           matched.add(sentence);
           if (!sourcesByUrl.has(result.url)) {
             sourcesByUrl.set(result.url, { title: result.title, url: result.url });
